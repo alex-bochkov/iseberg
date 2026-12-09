@@ -39,9 +39,9 @@ jobs:
             runtime: linux-x64
           - os: ubuntu-latest
             runtime: linux-arm64
-          - os: macos-latest
+          - os: macos-15-intel
             runtime: osx-x64
-          - os: macos-latest
+          - os: macos-15
             runtime: osx-arm64
     runs-on: ${{ matrix.os }}
     defaults:
@@ -78,7 +78,7 @@ jobs:
             runtime: linux-arm64
           - os: macos-15-intel
             runtime: osx-x64
-          - os: macos-latest
+          - os: macos-15
             runtime: osx-arm64
     runs-on: ${{ matrix.os }}
     steps:

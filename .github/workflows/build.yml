@@ -17,10 +17,10 @@ jobs:
             runtime: win-x64
           - os: ubuntu-latest
             runtime: linux-x64
-          - os: macos-latest
+          - os: macos-15
             runtime: osx-arm64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.runtime == 'osx-arm64' && 30 || 15 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
