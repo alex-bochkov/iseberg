@@ -41,7 +41,8 @@ jobs:
             runtime: linux-arm64
           - os: macos-15-intel
             runtime: osx-x64
-          - os: macos-15
+          # Full packages can be built on either Mac architecture.
+          - os: macos-15-intel
             runtime: osx-arm64
     runs-on: ${{ matrix.os }}
     defaults:
