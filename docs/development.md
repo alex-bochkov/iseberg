@@ -68,7 +68,7 @@ macOS ZIPs contain the full `.app` bundle; Unix ZIPs preserve executable permiss
 
 ### Release workflow
 
-CI builds full and compact packages for all five runtimes after the existing platform tests, using `0.0.<run-number>-ci` versions, and uploads the MSI/DMG/ZIP files and NuGet packages as Actions artifacts. Both CI and releases use the same reusable packaging workflow, including native compact runtime checks. CI does not publish to nuget.org.
+CI builds full and compact packages for all five runtimes alongside the platform tests, using `0.0.<run-number>-ci` versions. Each package job uploads its MSI, DMG, ZIP, or NuGet artifacts when it completes, even if another platform is still waiting for a runner. The CI run succeeds when the platform tests and packaging jobs pass. Both CI and releases use the same reusable packaging workflow, including native compact runtime checks. CI does not publish to nuget.org.
 
 **Release packages** runs when a version tag (`v1.2.3` or `1.2.3`, optionally with a prerelease suffix) is pushed or a release is published. It builds from that tag, stamps both distributions and NuGet packages with the release version, and attaches the full packages, compact ZIPs, and `.nupkg` files directly to the release after all packaging jobs succeed. After uploading the release assets, it publishes `PoshTools.Iseberg.Core`, `PoshTools.Iseberg.Editor` and `PoshTools.ISEBerg` to nuget.org.
 

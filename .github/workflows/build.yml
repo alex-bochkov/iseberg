@@ -43,7 +43,6 @@ jobs:
           if-no-files-found: ignore
       - run: dotnet publish src/Iseberg -c Release --no-restore -o publish
   package:
-    needs: test
     uses: ./.github/workflows/package.yml
     with:
       version: 0.0.${{ github.run_number }}-ci
