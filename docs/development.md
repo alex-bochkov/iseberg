@@ -16,7 +16,7 @@ Run all commands below from the repository root.
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build or run from source. PowerShell is included through the SDK dependency; a separate `pwsh` installation is not required for the default application build.
 
-Windows, Linux, and macOS are target platforms. Engine/headless desktop tests and publishing have been verified locally on Windows and Linux, and CI runs the same checks on all three platforms. Native desktop interaction has been exercised on Windows; native Linux/macOS desktop interaction has not yet been verified.
+Windows, Linux, and macOS are local build targets. CI and automated desktop releases currently target Windows x64. Engine/headless desktop tests and publishing have been verified locally on Windows and Linux. Native desktop interaction has been exercised on Windows.
 
 On Linux, use a graphical desktop with Avalonia's native dependencies (including X11, fontconfig, and OpenGL or software rendering). Native title bars, file pickers, available fonts, and platform-specific cmdlets necessarily differ by operating system.
 
@@ -68,7 +68,7 @@ macOS ZIPs contain the full `.app` bundle; Unix ZIPs preserve executable permiss
 
 ### Release workflow
 
-CI builds full and compact packages for all five runtimes after the existing platform tests, using `0.0.<run-number>-ci` versions, and uploads the MSI/DMG/ZIP files and NuGet packages as Actions artifacts. Both CI and releases use the same reusable packaging workflow, including native compact runtime checks. CI does not publish to nuget.org.
+CI builds the Windows x64 MSI, full ZIP, and compact ZIP alongside the Windows tests, using `0.0.<run-number>-ci` versions. It also builds NuGet packages. Both CI and releases use the same reusable packaging workflow, including native compact runtime checks. CI uploads the packages as Actions artifacts.
 
 **Release packages** runs when a version tag (`v1.2.3` or `1.2.3`, optionally with a prerelease suffix) is pushed or a release is published. It builds from that tag, stamps both distributions and NuGet packages with the release version, and attaches the full packages, compact ZIPs, and `.nupkg` files directly to the release after all packaging jobs succeed. After uploading the release assets, it publishes `PoshTools.Iseberg.Core`, `PoshTools.Iseberg.Editor` and `PoshTools.ISEBerg` to nuget.org.
 
@@ -138,7 +138,7 @@ To create both ZIP distributions on a matching OS/architecture with compatible P
 
 Without `-Version`, the script writes `publish/Iseberg-<runtime>.zip` and `publish/Iseberg-<runtime>-compact.zip`. Add `-Version 1.2.3` to stamp both applications and write versioned ZIP names, including `publish/Iseberg-1.2.3-<runtime>-compact.zip`.
 
-CI and releases build and check compact distributions natively for `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64`, and `osx-arm64`, uploading their ZIPs as separate Actions artifacts. Each compact-package platform artifact contains `Iseberg-<version>-<runtime>-compact.zip` (one executable, installed PowerShell required).
+CI and releases build and check the `win-x64` compact distribution natively. Its Actions artifact contains `Iseberg-<version>-win-x64-compact.zip` (one executable, installed PowerShell required).
 
 Packaging verifies the compact ZIP is smaller and preserves Unix executable permissions.
 
