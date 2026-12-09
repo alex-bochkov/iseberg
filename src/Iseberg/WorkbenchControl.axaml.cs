@@ -296,11 +296,8 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
         });
         Action<ProgressUpdate> progressChanged = progress => Dispatcher.UIThread.Post(() =>
         {
-            if (windowClosed || session != displayedSession) return;
-            ProgressPanel.IsVisible = !progress.Completed;
-            ProgressText.Text = progress.Activity + " - " + progress.Status;
-            ScriptProgress.IsIndeterminate = progress.Percent < 0;
-            ScriptProgress.Value = Math.Max(0, progress.Percent);
+            if (windowClosed || session != displayedSession || session.Engine.State is SessionState.Ready or SessionState.Disposed) return;
+            DisplayProgress(progress.Completed ? null : progress);
         });
         sessionUiHandlers.Add(session, (clear, progressChanged));
         session.Engine.ConsoleCleared += clear;
@@ -370,14 +367,22 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
         RenderDebugger();
         completionNotice = null;
         SetCommandModules();
+        DisplayProgress(null);
         if (next is null) return;
         ConsoleEditor.Document = next.ConsoleDocument;
         ConsoleEditor.TextArea.ReadOnlySectionProvider = next.Console;
         ConsoleEditor.CaretOffset = Math.Min(next.ConsoleCaretOffset, next.ConsoleDocument.TextLength);
-        ProgressPanel.IsVisible = false;
         DisplayFile();
         RefreshState();
         ConsoleEditor.ScrollToEnd();
+    }
+
+    private void DisplayProgress(ProgressUpdate? progress)
+    {
+        ProgressPanel.IsVisible = progress is not null;
+        ScriptProgress.IsIndeterminate = progress is { Percent: < 0 };
+        ScriptProgress.Value = Math.Max(0, progress?.Percent ?? 0);
+        ProgressText.Text = progress is null ? "" : progress.Activity + " - " + progress.Status;
     }
 
     private void DisplayFile()
