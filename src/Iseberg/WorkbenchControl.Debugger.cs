@@ -16,9 +16,12 @@ public sealed partial class WorkbenchControl
 
     private void AttachDebugger(SessionModel session)
     {
-        Action<SessionState> stateChanged = _ => Dispatcher.UIThread.Post(async () =>
+        Action<SessionState> stateChanged = state => Dispatcher.UIThread.Post(async () =>
         {
             if (windowClosed || !Workbench.Sessions.Contains(session)) return;
+            // A pipeline can finish without writing a final Completed progress record.
+            if (session == displayedSession && state is SessionState.Ready or SessionState.Disposed)
+                DisplayProgress(null);
             RefreshState();
             await RefreshChangedRunspaceAsync(session);
         });

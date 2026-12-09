@@ -269,6 +269,66 @@ public sealed class HostingTests
         finally { await control.DisposeAsync(); host.Close(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("'finished'", false)]
+    [InlineData("throw 'expected error'", false)]
+    [InlineData("Start-Sleep -Seconds 30", true)]
+    public async Task ProgressWithoutACompletionRecordEndsWithTheCommand(string ending, bool stop)
+    {
+        var control = new WorkbenchControl(new() { EnableCommandsPane = false });
+        var host = new Window { Content = control };
+        try
+        {
+            host.Show();
+            await control.InitializeAsync();
+            var session = control.Workbench.SelectedSession!;
+            var panel = control.FindControl<Border>("ProgressPanel")!;
+            var bar = control.FindControl<ProgressBar>("ScriptProgress")!;
+            var execution = control.ExecuteAsync("Write-Progress -Activity 'Testing' -Status 'Working'; " + ending);
+            if (stop)
+            {
+                await WaitFor(() => panel.IsVisible && bar.IsIndeterminate);
+                Assert.Equal(SessionState.Running, session.Engine.State);
+                await control.StopAsync();
+            }
+            await execution.WaitAsync(TimeSpan.FromSeconds(10));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(SessionState.Ready, session.Engine.State);
+            Assert.True(session.Console.HasPrompt);
+            Assert.False(panel.IsVisible);
+            Assert.False(bar.IsIndeterminate);
+        }
+        finally { await control.DisposeAsync(); host.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task BackgroundSessionFinishingLeavesTheActiveSessionsProgressVisible()
+    {
+        var control = new WorkbenchControl(new() { EnableCommandsPane = false });
+        var host = new Window { Content = control };
+        try
+        {
+            host.Show();
+            await control.InitializeAsync();
+            var background = control.Workbench.SelectedSession!;
+            await control.CreateSessionAsync();
+            var panel = control.FindControl<Border>("ProgressPanel")!;
+            var bar = control.FindControl<ProgressBar>("ScriptProgress")!;
+            var execution = control.ExecuteAsync("Write-Progress -Activity 'Foreground' -Status 'Working' -PercentComplete 40; Start-Sleep -Seconds 30");
+            await WaitFor(() => panel.IsVisible && bar.Value == 40);
+
+            await background.Engine.ExecuteAsync("Write-Progress -Activity 'Background' -Status 'Finishing'");
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(panel.IsVisible);
+            Assert.Equal(40, bar.Value);
+            Assert.Equal("Foreground - Working", control.FindControl<TextBlock>("ProgressText")!.Text);
+
+            await control.StopAsync();
+            await execution.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally { await control.DisposeAsync(); host.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task DisposalStopsExecutionAndCanBeAwaitedRepeatedly()
     {
