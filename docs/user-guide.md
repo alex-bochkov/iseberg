@@ -93,6 +93,10 @@ The console is one text buffer and one scrollable editor: output, earlier comman
 
 ## Editing scripts
 
+The accent line marks the active script. Its close button stays visible. Hover over another tab to reveal its close button without switching files. Long titles shorten in the middle so the ending and any unsaved-change marker (`*`) remain visible. Hover over a filename to read its full title.
+
+![Three script tabs with monitoring.ps1 selected and its close button visible.](images/workbench-tabs.png)
+
 ### IntelliSense
 
 IntelliSense uses PowerShell completion in the active runspace. Automatic triggers include variables (`$`), command/parameter names (`-`), members (`.` / `::`), types (`[`), provider paths (`\` / `/`), and values after a parameter name and space.

@@ -121,13 +121,16 @@
         <Button Classes="tool" Tag="Commands" Click="OnAction" ToolTip.Tip="Show commands (Ctrl+Shift+C)" AutomationProperties.Name="Commands pane"><local:ToolbarIcon Kind="Commands" /></Button>
       </StackPanel>
     </Border>
-    <TabStrip Grid.Row="2" x:Name="SessionTabs" IsVisible="{Binding ShowSessionTabs}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" SelectionChanged="OnSessionChanged" Background="{DynamicResource ControlBrush}">
+    <TabStrip Grid.Row="2" x:Name="SessionTabs" Classes="workbenchTabs" IsVisible="{Binding ShowSessionTabs}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" SelectionChanged="OnSessionChanged" Background="{DynamicResource ControlBrush}">
       <TabStrip.ItemTemplate>
         <DataTemplate>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" />
-            <Button Classes="close" Click="OnCloseSession" ToolTip.Tip="{local:Ui ClosePowerShellTab}" AutomationProperties.Name="{local:Ui ClosePowerShellTab}"><local:ToolbarIcon Kind="Close" Width="10" Height="10" /></Button>
-          </StackPanel>
+          <DockPanel>
+            <Border DockPanel.Dock="Right" Width="24" Margin="4,0,0,0">
+              <Button Classes="close" Click="OnCloseSession" ToolTip.Tip="{local:Ui ClosePowerShellTab}" AutomationProperties.Name="{local:Ui ClosePowerShellTab}"><local:ToolbarIcon Kind="Close" Width="16" Height="16" /></Button>
+            </Border>
+            <TextBlock Text="{Binding DisplayName}" TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding DisplayName}" />
+          </DockPanel>
         </DataTemplate>
       </TabStrip.ItemTemplate>
     </TabStrip>
@@ -135,13 +138,16 @@
       <Grid x:Name="PaneGrid" RowDefinitions="3*,5,2*" ColumnDefinitions="*">
         <Grid x:Name="ScriptPane" RowDefinitions="Auto,*,Auto" Background="White">
           <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Background="{DynamicResource ControlBrush}">
-            <TabStrip x:Name="FileTabs" ItemsSource="{Binding SelectedSession.Files}" SelectedItem="{Binding SelectedSession.SelectedFile, Mode=OneWay}" SelectionChanged="OnFileChanged">
+            <TabStrip x:Name="FileTabs" Classes="workbenchTabs" ItemsSource="{Binding SelectedSession.Files}" SelectedItem="{Binding SelectedSession.SelectedFile, Mode=OneWay}" SelectionChanged="OnFileChanged">
               <TabStrip.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="{Binding File.Title}" VerticalAlignment="Center" />
-                    <Button Classes="close" Click="OnCloseFile" ToolTip.Tip="{local:Ui CloseScript}" AutomationProperties.Name="{local:Ui CloseScript}"><local:ToolbarIcon Kind="Close" Width="10" Height="10" /></Button>
-                  </StackPanel>
+                  <DockPanel>
+                    <Border DockPanel.Dock="Right" Width="24" Margin="4,0,0,0">
+                      <Button Classes="close" Click="OnCloseFile" ToolTip.Tip="{local:Ui CloseScript}" AutomationProperties.Name="{local:Ui CloseScript}"><local:ToolbarIcon Kind="Close" Width="16" Height="16" /></Button>
+                    </Border>
+                    <TextBlock Text="{Binding File.Title}" TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding File.Title}" />
+                  </DockPanel>
                 </DataTemplate>
               </TabStrip.ItemTemplate>
             </TabStrip>

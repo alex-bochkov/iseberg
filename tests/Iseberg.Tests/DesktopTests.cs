@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -827,6 +828,66 @@ public sealed class DesktopTests
             foreach (var tab in window.Workbench.Sessions) await tab.Engine.DisposeAsync();
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task ScriptTabHeadersStayCompactAndKeepTheirWidthWhenCloseAppears()
+    {
+        var window = new MainWindow([], initializeOnOpen: false);
+        var session = new SessionModel("PowerShell 1");
+        var shortFile = new ScriptTab(new ScriptFile("run.ps1"));
+        var longFile = new ScriptTab(new ScriptFile(new string('a', 80) + ".ps1"));
+        try
+        {
+            session.Files.Add(shortFile);
+            session.Files.Add(longFile);
+            session.SelectedFile = shortFile;
+            window.Workbench.Sessions.Add(session);
+            window.Workbench.SelectedSession = session;
+            Layout(window);
+            var strip = window.FindControl<TabStrip>("FileTabs")!;
+            var first = Assert.IsType<TabStripItem>(strip.ContainerFromIndex(0));
+            var second = Assert.IsType<TabStripItem>(strip.ContainerFromIndex(1));
+            var firstClose = first.GetVisualDescendants().OfType<Button>().Single();
+            var secondClose = second.GetVisualDescendants().OfType<Button>().Single();
+            var label = second.GetVisualDescendants().OfType<TextBlock>().Single();
+
+            Assert.Equal(window.FontSize, label.FontSize);
+            Assert.True(first.Bounds.Width < second.Bounds.Width, $"Short tab {first.Bounds}, long tab {second.Bounds}");
+            Assert.InRange(second.Bounds.Width, 1, 220);
+            Assert.True(firstClose.IsVisible);
+            Assert.False(secondClose.IsVisible);
+            Assert.Equal(DesktopTheme.Brush("SelectionBrush"), first.BorderBrush);
+
+            var bounds = second.Bounds;
+            var titlePoint = label.TranslatePoint(new Point(4, label.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(titlePoint);
+            window.UpdateLayout();
+            Assert.True(secondClose.IsVisible);
+            Assert.Equal(bounds, second.Bounds);
+            window.MouseDown(titlePoint, MouseButton.Left);
+            window.MouseUp(titlePoint, MouseButton.Left);
+            window.MouseMove(new Point(0, 0));
+            Assert.Same(longFile, session.SelectedFile);
+            Assert.Equal(DesktopTheme.Brush("SelectionBrush"), second.BorderBrush);
+            Assert.True(secondClose.IsVisible);
+            Assert.False(firstClose.IsVisible);
+
+            longFile.Document.Insert(0, "Get-Date");
+            Assert.EndsWith("*", label.Text);
+            Assert.Equal(longFile.File.Title, ToolTip.GetTip(label));
+            Assert.Equal(longFile.File.Title, AutomationProperties.GetName(second));
+
+            // Closing the hovered background tab must leave the edited script selected.
+            window.MouseMove(first.TranslatePoint(new Point(5, 5), window)!.Value);
+            window.UpdateLayout();
+            var closePoint = firstClose.TranslatePoint(new Point(firstClose.Bounds.Width / 2, firstClose.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(closePoint, MouseButton.Left);
+            window.MouseUp(closePoint, MouseButton.Left);
+            Assert.Same(longFile, Assert.Single(session.Files));
+            Assert.Same(longFile, session.SelectedFile);
+        }
+        finally { await session.Engine.DisposeAsync(); window.Close(); }
     }
 
     [AvaloniaFact]
