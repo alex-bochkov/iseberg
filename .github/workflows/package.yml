@@ -10,9 +10,12 @@ on:
 permissions:
   contents: read
 
+env:
+  PACKAGE_RUNTIME: win-x64
+
 jobs:
   nuget:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -29,22 +32,7 @@ jobs:
           path: publish/nuget/*.nupkg
           if-no-files-found: error
   package:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            runtime: win-x64
-          - os: ubuntu-latest
-            runtime: linux-x64
-          - os: ubuntu-latest
-            runtime: linux-arm64
-          - os: macos-15-intel
-            runtime: osx-x64
-          # Full packages can be built on either Mac architecture.
-          - os: macos-15-intel
-            runtime: osx-arm64
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     defaults:
       run:
         shell: pwsh
@@ -56,32 +44,16 @@ jobs:
       - name: Build unsigned packages
         env:
           PACKAGE_VERSION: ${{ inputs.version }}
-          PACKAGE_RUNTIME: ${{ matrix.runtime }}
         run: ./packaging/Package.ps1 -Runtime $env:PACKAGE_RUNTIME -Version $env:PACKAGE_VERSION
       - uses: actions/upload-artifact@v4
         with:
-          name: Iseberg-${{ inputs.version }}-${{ matrix.runtime }}
+          name: Iseberg-${{ inputs.version }}-${{ env.PACKAGE_RUNTIME }}
           path: |
-            publish/artifacts/${{ matrix.runtime }}/*.zip
-            publish/artifacts/${{ matrix.runtime }}/*.msi
-            publish/artifacts/${{ matrix.runtime }}/*.dmg
+            publish/artifacts/${{ env.PACKAGE_RUNTIME }}/*.zip
+            publish/artifacts/${{ env.PACKAGE_RUNTIME }}/*.msi
           if-no-files-found: error
   compact-package:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            runtime: win-x64
-          - os: ubuntu-latest
-            runtime: linux-x64
-          - os: ubuntu-24.04-arm
-            runtime: linux-arm64
-          - os: macos-15-intel
-            runtime: osx-x64
-          - os: macos-15
-            runtime: osx-arm64
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -89,15 +61,14 @@ jobs:
           dotnet-version: 10.0.x
       - name: Install matching PowerShell for compact runtime checks
         shell: pwsh
-        run: ./build/Install-TestPowerShell.ps1 -Runtime '${{ matrix.runtime }}'
+        run: ./build/Install-TestPowerShell.ps1 -Runtime $env:PACKAGE_RUNTIME
       - name: Publish, check and package both distributions
         shell: pwsh
         env:
           PACKAGE_VERSION: ${{ inputs.version }}
-          PACKAGE_RUNTIME: ${{ matrix.runtime }}
         run: ./build/Publish.ps1 -Runtime $env:PACKAGE_RUNTIME -Version $env:PACKAGE_VERSION
       - uses: actions/upload-artifact@v4
         with:
-          name: Iseberg-${{ inputs.version }}-${{ matrix.runtime }}-compact
-          path: publish/Iseberg-${{ inputs.version }}-${{ matrix.runtime }}-compact.zip
+          name: Iseberg-${{ inputs.version }}-${{ env.PACKAGE_RUNTIME }}-compact
+          path: publish/Iseberg-${{ inputs.version }}-${{ env.PACKAGE_RUNTIME }}-compact.zip
           if-no-files-found: error
