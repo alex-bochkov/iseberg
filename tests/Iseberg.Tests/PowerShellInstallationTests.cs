@@ -15,16 +15,16 @@ public sealed class PowerShellInstallationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("7.6.6", "10.0.1", "X64")]
-    [InlineData("7.6.7", "10.0.12", "x64")]
+    [InlineData("7.6.11", "10.0.1", "X64")]
+    [InlineData("7.6.12", "10.0.12", "x64")]
     public void AcceptsCompatiblePatchVersions(string version, string runtime, string architecture) =>
         new PowerShellInstallation(home, version, runtime, architecture).Validate(new Version(10, 0, 3), Architecture.X64);
 
     [Theory]
     [InlineData("7.4.0")]
-    [InlineData("7.6.5")]
+    [InlineData("7.6.10")]
     [InlineData("7.7.0")]
-    [InlineData("7.6.7-preview.1")]
+    [InlineData("7.6.12-preview.1")]
     [InlineData("")]
     public void RejectsUnsupportedPowerShell(string version)
     {
@@ -40,7 +40,7 @@ public sealed class PowerShellInstallationTests : IDisposable
     [InlineData("10.0.3", "Arm64", "architecture")]
     public void RejectsIncompatibleRuntimeAndArchitecture(string runtime, string architecture, string message)
     {
-        var installation = new PowerShellInstallation(home, "7.6.6", runtime, architecture);
+        var installation = new PowerShellInstallation(home, "7.6.11", runtime, architecture);
         Assert.Contains(message, Assert.Throws<InvalidOperationException>(() =>
             installation.Validate(new Version(10, 0, 3), Architecture.X64)).Message);
     }
@@ -49,7 +49,7 @@ public sealed class PowerShellInstallationTests : IDisposable
     public void RejectsIncompleteInstallation()
     {
         File.Delete(Path.Combine(home, "pwsh.dll"));
-        var installation = new PowerShellInstallation(home, "7.6.6", "10.0.3", "X64");
+        var installation = new PowerShellInstallation(home, "7.6.11", "10.0.3", "X64");
         Assert.Contains("incomplete", Assert.Throws<InvalidOperationException>(() =>
             installation.Validate(new Version(10, 0, 3), Architecture.X64)).Message);
     }
@@ -57,7 +57,7 @@ public sealed class PowerShellInstallationTests : IDisposable
     [Fact]
     public void RejectsRelativeHome()
     {
-        var installation = new PowerShellInstallation("relative", "7.6.6", "10.0.3", "X64");
+        var installation = new PowerShellInstallation("relative", "7.6.11", "10.0.3", "X64");
         Assert.Contains("incomplete", Assert.Throws<InvalidOperationException>(() =>
             installation.Validate(new Version(10, 0, 3), Architecture.X64)).Message);
     }

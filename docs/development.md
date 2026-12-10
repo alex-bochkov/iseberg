@@ -27,7 +27,7 @@ dotnet build Iseberg.slnx
 dotnet test Iseberg.slnx
 ```
 
-The app and its shared editor use Avalonia/Desktop/Fluent 12.1.3 and AvaloniaEdit 12.0.0. The default workbench build includes PowerShell and must remain untrimmed; editor-only hosts have no PowerShell dependency. Release builds omit Avalonia developer tooling.
+The app and its shared editor use Avalonia/Desktop/Fluent 12.2.1 and AvaloniaEdit 12.0.0. The default workbench build includes PowerShell and must remain untrimmed; editor-only hosts have no PowerShell dependency. Release builds omit Avalonia developer tooling.
 
 ### Test coverage and prerequisites
 
@@ -105,7 +105,7 @@ Iseberg's script pane and Options preview use `PoshTools.Iseberg.Editor`, and th
 
 ### Compact single-file distribution
 
-The `Compact` publish profile produces one compressed, self-contained executable without bundling the PowerShell engine, modules, or its third-party dependencies. Install **PowerShell 7.6.6 or a newer stable 7.6.x patch**, using **.NET 10.0** and the **same architecture** as Iseberg. A separate .NET installation is not required: the executable includes its own runtime.
+The `Compact` publish profile produces one compressed, self-contained executable without bundling the PowerShell engine, modules, or its third-party dependencies. Install **PowerShell 7.6.11 or a newer stable 7.6.x patch**, using **.NET 10.0** and the **same architecture** as Iseberg. A separate .NET installation is not required: the executable includes its own runtime.
 
 Iseberg discovers `pwsh` on `PATH`, without loading profiles. To select another installation, set `ISEBERG_PSHOME` to the directory containing `pwsh`/`pwsh.exe`, `pwsh.dll`, and `System.Management.Automation.dll`. Missing or incompatible installations produce a startup error rather than silently selecting another engine.
 

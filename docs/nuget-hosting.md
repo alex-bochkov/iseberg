@@ -12,7 +12,7 @@ For **text editing only**, use the separate locally packable `PoshTools.Iseberg.
 | `PoshTools.Iseberg.Core` | `PowerShellSession`, parser analysis, completion, debugger/remoting operations, script files, and preferences without an Avalonia dependency. |
 | `PoshTools.Iseberg.Editor` | Shared engine-independent editing control, host-owned documents, lexical highlighting, injected diagnostics/completion, and accessibility. |
 
-All packages target **.NET 10**. The UI uses **Avalonia/Desktop/Fluent 12.1.3** and **AvaloniaEdit 12.0.0**; use those versions in your host. PowerShell **7.6.6** is supplied through `Microsoft.PowerShell.SDK` in the Core/workbench graph only; editor-only consumers have no PowerShell dependency. Native Avalonia prerequisites still apply on Windows, Linux, and macOS.
+All packages target **.NET 10**. The UI uses **Avalonia/Desktop/Fluent 12.2.1** and **AvaloniaEdit 12.0.0**; use those versions in your host. PowerShell **7.6.11** is supplied through `Microsoft.PowerShell.SDK` in the Core/workbench graph only; editor-only consumers have no PowerShell dependency. Native Avalonia prerequisites still apply on Windows, Linux, and macOS.
 
 **Migration:** rebuild Avalonia 11 hosts against Avalonia 12; resolving newer NuGet versions does not make old binaries compatible. The shared accessible editor's namespace is now `Iseberg.Editor`, and the script pane is `PowerShellEditorControl`. Use `WorkbenchControl.ScriptEditorView` for its supported interface rather than looking up a private named child. The app uses Fluent instead of Simple while preserving Iseberg's scoped system-color/style overrides.
 
