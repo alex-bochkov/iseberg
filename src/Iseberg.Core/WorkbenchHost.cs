@@ -22,12 +22,12 @@ internal sealed class WorkbenchHost : PSHost, IHostSupportsInteractiveSession
     private readonly Action enterNested;
     private readonly Action exitNested;
 
-    public WorkbenchHost(Action<OutputEntry> write, Func<InputRequest, string> read,
+    public WorkbenchHost(Action<OutputEntry> write, Func<InputRequest, string> read, Func<CredentialRequest, PSCredential> readCredential,
         Action<ProgressUpdate> progress, Action clear, Func<ShowCommandRequest, string?> showCommand,
         Func<Runspace> currentRunspace, Func<bool> isPushed, Action<Runspace> push, Action pop,
         Action enterNested, Action exitNested, Action<string> showCommandError, IseSnippetService snippets)
     {
-        ui = new(write, read, progress, clear);
+        ui = new(write, read, readCredential, progress, clear);
         privateData = PSObject.AsPSObject(new WorkbenchHostServices(showCommand, showCommandError, isPushed, snippets));
         this.currentRunspace = currentRunspace;
         this.isPushed = isPushed;
@@ -62,7 +62,7 @@ internal sealed class WorkbenchHost : PSHost, IHostSupportsInteractiveSession
 }
 
 internal sealed class WorkbenchHostUi(
-    Action<OutputEntry> write, Func<InputRequest, string> read,
+    Action<OutputEntry> write, Func<InputRequest, string> read, Func<CredentialRequest, PSCredential> readCredential,
     Action<ProgressUpdate> progress, Action clear) : PSHostUserInterface, IHostUISupportsMultipleChoiceSelection
 {
     private readonly WorkbenchRawUi raw = new(clear);
@@ -175,8 +175,7 @@ internal sealed class WorkbenchHostUi(
     public override PSCredential PromptForCredential(string caption, string message, string userName, string targetName,
         PSCredentialTypes allowedCredentialTypes, PSCredentialUIOptions options)
     {
-        var name = read(new(caption, $"{message}\nUser name ({userName}):"));
-        return new(string.IsNullOrWhiteSpace(name) ? userName : name, ToSecure(read(new(caption, "Password:", true))));
+        return readCredential(new(caption, message, userName, options.HasFlag(PSCredentialUIOptions.ReadOnlyUserName)));
     }
 
     private static SecureString ToSecure(string value)

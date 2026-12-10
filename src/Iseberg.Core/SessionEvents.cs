@@ -36,6 +36,16 @@ public sealed class InputRequest(string caption, string message, bool secret = f
     public TaskCompletionSource<string> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
+/// <summary>A single credential prompt; the password is returned as a SecureString in PSCredential.</summary>
+public sealed class CredentialRequest(string caption, string message, string? userName, bool readOnlyUserName = false)
+{
+    public string Caption { get; } = caption;
+    public string Message { get; } = message;
+    public string UserName { get; } = userName ?? "";
+    public bool ReadOnlyUserName { get; } = readOnlyUserName && !string.IsNullOrWhiteSpace(userName);
+    public TaskCompletionSource<PSCredential> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+}
+
 public sealed record PromptChoice(string Label, string Help);
 
 public sealed class CommandErrorRequest(string message)

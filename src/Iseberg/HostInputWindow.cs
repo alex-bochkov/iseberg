@@ -11,6 +11,7 @@ public sealed class HostInputWindow : Window
 {
     public HostInputWindow(InputRequest request)
     {
+        ClassicDialog.Apply(this);
         Title = request.Caption;
         Width = 480;
         SizeToContent = SizeToContent.Height;
@@ -18,7 +19,7 @@ public sealed class HostInputWindow : Window
         ShowInTaskbar = false;
         var body = new StackPanel { Margin = new(16), Spacing = 12 };
         body.Children.Add(new TextBlock { Text = request.Message, TextWrapping = TextWrapping.Wrap });
-        var input = new TextBox { Name = "HostInput", PasswordChar = request.Secret ? '*' : '\0' };
+        var input = new TextBox { Name = "HostInput", MinHeight = 30, Height = 30, HorizontalAlignment = HorizontalAlignment.Stretch, PasswordChar = request.Secret ? '*' : '\0' };
         AutomationProperties.SetName(input, request.Message);
         var choices = new List<ToggleButton>();
         if (request.Choices.Count == 0) body.Children.Add(input);
@@ -38,8 +39,8 @@ public sealed class HostInputWindow : Window
             body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 360 });
         }
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
-        var ok = new Button { Name = "HostInputSubmit", Content = UiText.Get("OK"), IsDefault = true };
-        var cancel = new Button { Name = "HostInputCancel", Content = UiText.Get("Cancel"), IsCancel = true };
+        var ok = new Button { Name = "HostInputSubmit", Content = UiText.Get("OK"), MinWidth = 76, Height = 30, IsDefault = true };
+        var cancel = new Button { Name = "HostInputCancel", Content = UiText.Get("Cancel"), MinWidth = 76, Height = 30, IsCancel = true };
         void Update() => ok.IsEnabled = choices.Count == 0 || request.MultipleChoice || choices.Any(choice => choice.IsChecked == true);
         foreach (var choice in choices) choice.IsCheckedChanged += (_, _) => Update();
         Update();

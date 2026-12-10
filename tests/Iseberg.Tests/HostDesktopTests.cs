@@ -76,6 +76,50 @@ public sealed class HostDesktopTests
     }
 
     [AvaloniaFact]
+    public async Task CredentialPromptShowsBothFieldsAndCanBeStopped()
+    {
+        var owner = new MainWindow([], initializeOnOpen: false);
+        var session = new SessionModel("PowerShell 1");
+        await session.Engine.InitializeAsync();
+        owner.Workbench.Sessions.Add(session);
+        owner.Workbench.SelectedSession = session;
+        owner.Show();
+        try
+        {
+            var execution = session.Engine.ExecuteAsync("$c = Get-Credential -Message 'Test credential'; if ($c) { \"name=$($c.UserName);length=$($c.Password.Length)\" }");
+            await WaitFor(() => owner.OwnedWindows.OfType<HostCredentialWindow>().Any());
+            var dialog = owner.OwnedWindows.OfType<HostCredentialWindow>().Single();
+            var user = dialog.FindControl<TextBox>("CredentialUserName")!;
+            var password = dialog.FindControl<TextBox>("CredentialPassword")!;
+            var ok = dialog.FindControl<Button>("CredentialSubmit")!;
+            dialog.Measure(new Size(480, 600));
+            dialog.Arrange(new Rect(0, 0, 480, 600));
+            Assert.True(user.Bounds.Height >= 30);
+            Assert.True(password.Bounds.Height >= 30);
+            Assert.Equal('*', password.PasswordChar);
+            Assert.False(ok.IsEnabled);
+            user.Text = "test-user";
+            password.Text = "test-password";
+            await WaitFor(() => ok.IsEnabled);
+            ok.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await execution.WaitAsync(TimeSpan.FromSeconds(10));
+            session.FlushOutput();
+            Assert.Contains("name=test-user;length=13", session.ConsoleDocument.Text);
+            Assert.DoesNotContain("test-password", session.ConsoleDocument.Text);
+
+            execution = session.Engine.ExecuteAsync("Get-Credential -UserName 'prefilled' -Message 'Stop test'");
+            await WaitFor(() => owner.OwnedWindows.OfType<HostCredentialWindow>().Any());
+            dialog = owner.OwnedWindows.OfType<HostCredentialWindow>().Single();
+            Assert.Equal("prefilled", dialog.FindControl<TextBox>("CredentialUserName")!.Text);
+            await session.Engine.StopAsync();
+            await execution.WaitAsync(TimeSpan.FromSeconds(10));
+            await WaitFor(() => !owner.OwnedWindows.OfType<HostCredentialWindow>().Any());
+            Assert.Equal(SessionState.Ready, session.Engine.State);
+        }
+        finally { await session.Engine.DisposeAsync(); owner.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task NestedPromptConsoleRemainsEditableAndRestoresPromptOnExit()
     {
         var owner = new MainWindow([], initializeOnOpen: false);

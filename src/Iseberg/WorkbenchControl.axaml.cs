@@ -59,6 +59,7 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
     private bool updatingCommandList;
     private readonly Dictionary<SessionModel, Action<ShowCommandRequest>> showCommandHandlers = [];
     private readonly Dictionary<SessionModel, Action<InputRequest>> inputHandlers = [];
+    private readonly Dictionary<SessionModel, Action<CredentialRequest>> credentialHandlers = [];
     private readonly Dictionary<SessionModel, Action<CommandErrorRequest>> commandErrorHandlers = [];
     private bool completionPending;
     private IReadOnlySet<CompletionResultType>? automaticCompletionFilter;
@@ -119,6 +120,8 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
                     session.Engine.ShowCommandRequested -= handler;
                 if (inputHandlers.Remove(session, out var inputHandler))
                     session.Engine.InputRequested -= inputHandler;
+                if (credentialHandlers.Remove(session, out var credentialHandler))
+                    session.Engine.CredentialRequested -= credentialHandler;
                 if (commandErrorHandlers.Remove(session, out var errorHandler))
                     session.Engine.CommandErrorRequested -= errorHandler;
             }
@@ -133,6 +136,9 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
                 Action<InputRequest> inputHandler = request => Dispatcher.UIThread.Post(() => ShowHostInput(session, request));
                 inputHandlers.Add(session, inputHandler);
                 session.Engine.InputRequested += inputHandler;
+                Action<CredentialRequest> credentialHandler = request => Dispatcher.UIThread.Post(() => ShowHostCredential(session, request));
+                credentialHandlers.Add(session, credentialHandler);
+                session.Engine.CredentialRequested += credentialHandler;
                 Action<CommandErrorRequest> errorHandler = request => Dispatcher.UIThread.Post(() => ShowCommandError(session, request));
                 commandErrorHandlers.Add(session, errorHandler);
                 session.Engine.CommandErrorRequested += errorHandler;
