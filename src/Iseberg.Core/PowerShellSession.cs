@@ -1,5 +1,6 @@
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using System.Security;
 
 namespace Iseberg.Core;
 
@@ -14,6 +15,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
     private Runspace runspace => pushedRunspace ?? localRunspace;
     private PowerShell? active;
     private InputRequest? pendingInput;
+    private CredentialRequest? pendingCredential;
     private ShowCommandRequest? pendingShowCommand;
     private CommandErrorRequest? pendingCommandError;
     private DebuggerResumeAction resumeAction;
@@ -29,6 +31,8 @@ public sealed partial class PowerShellSession : IAsyncDisposable
     public event Action<SessionState>? StateChanged;
     /// <summary>Interactive input requiring a host response; do not block or re-enter the engine in the handler.</summary>
     public event Action<InputRequest>? InputRequested;
+    /// <summary>Interactive credential requests. Hosts without a handler fall back to separate input prompts.</summary>
+    public event Action<CredentialRequest>? CredentialRequested;
     public event Action<ShowCommandRequest>? ShowCommandRequested;
     public event Action<CommandErrorRequest>? CommandErrorRequested;
     public event Action<ProgressUpdate>? ProgressChanged;
@@ -43,7 +47,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
     public PowerShellSession(string? snippetDirectory = null)
     {
         Snippets = new(snippetDirectory);
-        host = new WorkbenchHost(entry => Output?.Invoke(entry), ReadInput,
+        host = new WorkbenchHost(entry => Output?.Invoke(entry), ReadInput, ReadCredential,
             update => ProgressChanged?.Invoke(update), () => ConsoleCleared?.Invoke(), ReadShowCommand,
             () => runspace, () => IsRunspacePushed, remote => PushRunspace(remote, false), PopRunspace,
             EnterNestedPrompt, ExitNestedPrompt, ReadCommandError, Snippets);
@@ -219,6 +223,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
         {
             stopRequested = true;
             pendingInput?.Response.TrySetCanceled();
+            pendingCredential?.Response.TrySetCanceled();
             pendingShowCommand?.Response.TrySetCanceled();
             pendingCommandError?.Response.TrySetCanceled();
             foreach (var frame in nestedFrames) frame.Exit = true;
@@ -402,6 +407,42 @@ public sealed partial class PowerShellSession : IAsyncDisposable
         }
         catch (OperationCanceledException) { throw new PipelineStoppedException(); }
         finally { lock (sync) pendingInput = null; }
+    }
+
+    private PSCredential ReadCredential(CredentialRequest request)
+    {
+        var handler = CredentialRequested;
+        if (handler is null)
+        {
+            // Preserve compatibility with hosts that only handle InputRequested.
+            var name = request.UserName;
+            if (!request.ReadOnlyUserName)
+            {
+                do
+                {
+                    var input = ReadInput(new(request.Caption, $"{request.Message}\nUser name ({request.UserName}):"));
+                    name = string.IsNullOrWhiteSpace(input) ? request.UserName : input;
+                } while (string.IsNullOrWhiteSpace(name));
+            }
+            var password = new SecureString();
+            foreach (var character in ReadInput(new(request.Caption, "Password:", true)))
+                password.AppendChar(character);
+            password.MakeReadOnly();
+            return new PSCredential(name, password);
+        }
+
+        lock (sync)
+        {
+            if (stopRequested) throw new PipelineStoppedException();
+            pendingCredential = request;
+        }
+        try
+        {
+            handler(request);
+            return request.Response.Task.GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) { throw new PipelineStoppedException(); }
+        finally { lock (sync) pendingCredential = null; }
     }
 
     private string? ReadShowCommand(ShowCommandRequest request)

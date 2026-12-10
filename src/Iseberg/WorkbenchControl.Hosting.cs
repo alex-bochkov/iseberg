@@ -233,6 +233,7 @@ public sealed partial class WorkbenchControl
         {
             if (showCommandHandlers.Remove(session, out var commandHandler)) session.Engine.ShowCommandRequested -= commandHandler;
             if (inputHandlers.Remove(session, out var inputHandler)) session.Engine.InputRequested -= inputHandler;
+            if (credentialHandlers.Remove(session, out var credentialHandler)) session.Engine.CredentialRequested -= credentialHandler;
             if (commandErrorHandlers.Remove(session, out var errorHandler)) session.Engine.CommandErrorRequested -= errorHandler;
             DetachDebugger(session);
             DetachSessionUi(session);

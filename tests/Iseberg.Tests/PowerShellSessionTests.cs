@@ -137,6 +137,27 @@ public sealed class PowerShellSessionTests
     }
 
     [Fact]
+    public async Task CredentialPromptReturnsSecureCredentialThroughSingleRequest()
+    {
+        await using var session = new PowerShellSession();
+        var output = Capture(session);
+        var requests = 0;
+        session.CredentialRequested += request =>
+        {
+            requests++;
+            Assert.Equal("prefilled", request.UserName);
+            var password = new System.Security.SecureString();
+            password.AppendChar('x');
+            password.MakeReadOnly();
+            request.Response.TrySetResult(new System.Management.Automation.PSCredential("test-user", password));
+        };
+        await session.InitializeAsync();
+        await session.ExecuteAsync("$c = Get-Credential -UserName 'prefilled' -Message 'Test credential'; \"name=$($c.UserName);length=$($c.Password.Length)\"").WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(1, requests);
+        Assert.Contains("name=test-user;length=1", Text(output));
+    }
+
+    [Fact]
     public async Task CancellingPromptDoesNotHangPipeline()
     {
         await using var session = new PowerShellSession();

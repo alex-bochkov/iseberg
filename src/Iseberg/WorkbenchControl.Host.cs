@@ -27,6 +27,27 @@ public sealed partial class WorkbenchControl
         }
     }
 
+    private async void ShowHostCredential(SessionModel session, CredentialRequest request)
+    {
+        if (request.Response.Task.IsCompleted) return;
+        if (windowClosed || !Workbench.Sessions.Contains(session)) { request.Response.TrySetCanceled(); return; }
+        try
+        {
+            Workbench.SelectedSession = session;
+            DisplaySession();
+            var window = new HostCredentialWindow(request);
+            CloseWhenTaskCompletes(window, request.Response.Task);
+            var answer = await window.ShowDialog<System.Management.Automation.PSCredential?>(HostWindow);
+            if (answer is null) request.Response.TrySetCanceled();
+            else if (!request.Response.TrySetResult(answer)) answer.Password.Dispose();
+        }
+        catch (InvalidOperationException exception)
+        {
+            System.Diagnostics.Trace.TraceError("PowerShell credential prompt failed: {0}", exception);
+            request.Response.TrySetException(exception);
+        }
+    }
+
     private async void ShowCommandError(SessionModel session, CommandErrorRequest request)
     {
         if (request.Response.Task.IsCompleted) return;
