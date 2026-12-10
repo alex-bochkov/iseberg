@@ -5,6 +5,8 @@
                   AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="INSTALLLEVEL" Value="1" />
+    <Icon Id="Iseberg.exe" SourceFile="$(sys.SOURCEFILEDIR)..\src\Iseberg\Assets\Iseberg.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Iseberg.exe" />
     <ui:WixUI Id="WixUI_FeatureTree" />
     <WixVariable Id="WixUILicenseRtf" Value="$(sys.SOURCEFILEDIR)License.rtf" />
 
@@ -18,7 +20,7 @@
     <ComponentGroup Id="Payload" Directory="INSTALLFOLDER">
       <Component Id="Executable" Guid="*">
         <File Id="IsebergExecutable" Source="$(var.PublishDir)\Iseberg.exe" KeyPath="yes">
-          <Shortcut Id="StartMenuShortcut" Directory="IsebergMenuFolder" Name="Iseberg" Advertise="yes" WorkingDirectory="INSTALLFOLDER" />
+          <Shortcut Id="StartMenuShortcut" Directory="IsebergMenuFolder" Name="Iseberg" Advertise="yes" WorkingDirectory="INSTALLFOLDER" Icon="Iseberg.exe" IconIndex="0" />
         </File>
         <RemoveFolder Id="RemoveStartMenuFolder" Directory="IsebergMenuFolder" On="uninstall" />
       </Component>
