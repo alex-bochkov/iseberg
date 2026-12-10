@@ -153,7 +153,8 @@ public sealed class PowerShellSessionTests
         };
         await session.InitializeAsync();
         await session.ExecuteAsync("$c = Get-Credential -UserName 'prefilled' -Message 'Test credential'; \"name=$($c.UserName);length=$($c.Password.Length)\"").WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(1, requests);
+        Assert.True(requests == 1, $"Expected one credential request, received {requests}. Errors: {string.Join(Environment.NewLine, output.Where(entry => entry.Kind == OutputKind.Error).Select(entry => entry.Text))}");
+        Assert.DoesNotContain(output, entry => entry.Kind == OutputKind.Error);
         Assert.Contains("name=test-user;length=1", Text(output));
     }
 

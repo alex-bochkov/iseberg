@@ -69,6 +69,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
         // These binary cmdlets must be available even when Restricted prevents loading module type data.
         initialState.Commands.Add(new SessionStateCmdletEntry("Set-ExecutionPolicy", typeof(Microsoft.PowerShell.Commands.SetExecutionPolicyCommand), null));
         initialState.Commands.Add(new SessionStateCmdletEntry("Get-ExecutionPolicy", typeof(Microsoft.PowerShell.Commands.GetExecutionPolicyCommand), null));
+        initialState.Commands.Add(new SessionStateCmdletEntry("Get-Credential", typeof(Microsoft.PowerShell.Commands.GetCredentialCommand), null));
         initialState.Commands.Add(new SessionStateCmdletEntry("Show-IsebergCommand", typeof(ShowCommandCommand), null));
         initialState.Commands.Add(new SessionStateCmdletEntry("Start-IsebergTerminal", typeof(StartTerminalCommand), null));
         initialState.Commands.Add(new SessionStateCmdletEntry("New-IseSnippet", typeof(NewIseSnippetCommand), null));
