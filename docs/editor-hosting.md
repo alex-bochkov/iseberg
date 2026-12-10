@@ -6,9 +6,9 @@ This preview is built locally, not published on nuget.org. Iseberg itself now us
 
 ## Dependencies and compatibility
 
-Exact direct dependencies: `Avalonia` **12.1.3** and `Avalonia.AvaloniaEdit` **12.0.0**. No System.Management.Automation, Microsoft.PowerShell.SDK, Core/workbench reference, Desktop bootstrap, application theme, modules, or engine-native assets are included. The host's Avalonia Desktop/Fluent/Skia/HarfBuzz dependencies still have native requirements; this is not a claim that an entire desktop host is native-free.
+Exact direct dependencies: `Avalonia` **12.2.1** and `Avalonia.AvaloniaEdit` **12.0.0**. No System.Management.Automation, Microsoft.PowerShell.SDK, Core/workbench reference, Desktop bootstrap, application theme, modules, or engine-native assets are included. The host's Avalonia Desktop/Fluent/Skia/HarfBuzz dependencies still have native requirements; this is not a claim that an entire desktop host is native-free.
 
-Use a host with Avalonia Desktop and Fluent **12.1.3**. Shared `EditorStyles` loads AvaloniaEdit's existing templates and supplies dynamically resolved, scoped Fluent colors to the editor and its completion popup, never modifying `Application.Resources`. Popup list themes are resolved from the owning editor, including hosts with a control-scoped Fluent theme. NuGet version resolution alone is not binary compatibility evidence. All Iseberg UI projects now use Avalonia 12.1.3 and Edit 12.0.0; Avalonia 11 and Edit 11 are unsupported.
+Use a host with Avalonia Desktop and Fluent **12.2.1**. Shared `EditorStyles` loads AvaloniaEdit's existing templates and supplies dynamically resolved, scoped Fluent colors to the editor and its completion popup, never modifying `Application.Resources`. Popup list themes are resolved from the owning editor, including hosts with a control-scoped Fluent theme. NuGet version resolution alone is not binary compatibility evidence. All Iseberg UI projects now use Avalonia 12.2.1 and Edit 12.0.0; Avalonia 11 and Edit 11 are unsupported.
 
 ## Local pack and host
 

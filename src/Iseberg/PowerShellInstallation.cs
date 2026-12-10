@@ -9,7 +9,7 @@ namespace Iseberg;
 public sealed record PowerShellInstallation(string Home, string Version, string RuntimeVersion, string Architecture)
 {
     public const string HomeVariable = "ISEBERG_PSHOME";
-    public static Version MinimumVersion { get; } = new(7, 6, 6);
+    public static Version MinimumVersion { get; } = new(7, 6, 11);
 
     public static PowerShellInstallation Find()
     {
