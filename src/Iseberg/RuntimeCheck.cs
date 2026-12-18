@@ -33,6 +33,7 @@ internal static class RuntimeCheck
             throw new InvalidOperationException("PowerShell parser failed.");
         _ = await session.GetCommandFormAsync("Get-Process");
         _ = await session.GetHelpDocumentAsync("Get-Process");
+        await CheckInteractiveHostAsync(session, output);
         var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         session.DebuggerStopped += location => { if (location is not null) paused.TrySetResult(); };
         await session.AddBreakpointAsync(new(BreakpointKind.Command, Target: "Write-Output"));
@@ -53,5 +54,63 @@ internal static class RuntimeCheck
         }
         _ = new UserSettings().Copy();
         Console.WriteLine($"Iseberg runtime check passed: PowerShell {session.Version}, .NET {Environment.Version}.");
+    }
+
+    // Runs inside the distributed executable, including the trimmed single-file package.
+    // The separate Windows workbench suite drives the actual Avalonia controls.
+    private static async Task CheckInteractiveHostAsync(PowerShellSession session, List<OutputEntry> output)
+    {
+        var answers = new Queue<string>(["false", "sample"]);
+        string? help = null;
+        var grid = false;
+        void Answer(InputRequest request)
+        {
+            if (request.Choices.Count == 0 && answers.TryDequeue(out var value) && request.Secret == (value == "sample"))
+                request.Response.TrySetResult(value);
+            else
+                request.Response.TrySetCanceled();
+        }
+        void Pick(GridViewRequest request)
+        {
+            grid = request.Rows.Count == 2 && request.OutputMode == GridViewOutputMode.Multiple;
+            request.Response.TrySetResult([1]);
+        }
+        void ShowHelp(CommandHelpDocument document) => help = document.Name;
+        void Preview(ShowCommandRequest request) => request.Response.TrySetResult("Get-Date");
+
+        output.Clear();
+        session.InputRequested += Answer;
+        session.GridViewRequested += Pick;
+        session.HelpWindowRequested += ShowHelp;
+        session.ShowCommandRequested += Preview;
+        try
+        {
+            await session.ExecuteAsync("""
+                function Test-IsebergInput { param([Parameter(Mandatory)][bool]$Proceed) $Proceed }
+                $flag = Test-IsebergInput
+                if ($flag -isnot [bool] -or $flag) { throw 'Boolean conversion failed' }
+                $secure = Read-Host 'Sample' -AsSecureString
+                if ($secure -isnot [securestring] -or $secure.Length -ne 6) { throw 'Secure prompt failed' }
+                $secure.Dispose()
+                $selected = 101,202 | Out-GridView -PassThru
+                if ($selected -isnot [int] -or $selected -ne 202) { throw 'Grid selection failed' }
+                Get-Help Get-Date -ShowWindow
+                if ((Microsoft.PowerShell.Utility\Show-Command Get-Date -PassThru) -ne 'Get-Date') { throw 'Command preview failed' }
+                1..55 | Out-Host -Paging
+                'iseberg-interactive-ok'
+                """).WaitAsync(TimeSpan.FromSeconds(20));
+            if (answers.Count != 0 || !grid || !string.Equals(help, "Get-Date", StringComparison.OrdinalIgnoreCase) ||
+                output.Any(entry => entry.Kind == OutputKind.Error) ||
+                !output.Any(entry => entry.Kind == OutputKind.Output && entry.Text.Trim() == "iseberg-interactive-ok"))
+                throw new InvalidOperationException("PowerShell interactive check failed. " +
+                    string.Join(Environment.NewLine, output.Where(entry => entry.Kind == OutputKind.Error).Select(entry => entry.Text)));
+        }
+        finally
+        {
+            session.InputRequested -= Answer;
+            session.GridViewRequested -= Pick;
+            session.HelpWindowRequested -= ShowHelp;
+            session.ShowCommandRequested -= Preview;
+        }
     }
 }

@@ -67,9 +67,10 @@ public sealed partial class CommandFormView : UserControl
         PreviewExpander.IsVisible = !Compact;
         ((Grid)Content!).RowSpacing = Compact ? 0 : 4;
         CommonParameterExpander.Margin = Compact ? new Thickness(0,5,0,0) : new Thickness(0);
+        var selected = form.SelectedSet;
         ParameterSetTabs.ItemsSource = form.Description.ParameterSets;
         ParameterSetPicker.ItemsSource = form.Description.ParameterSets;
-        ParameterSetPicker.SelectedItem = form.SelectedSet;
+        ParameterSetPicker.SelectedItem = selected;
         RenderParameters();
     }
 
@@ -107,7 +108,27 @@ public sealed partial class CommandFormView : UserControl
         var include = new CheckBox { Content = UiText.Get("IncludeParameter"), IsChecked = value.Included };
         AutomationProperties.SetName(include, parameter.Name + " - " + UiText.Get("IncludeParameter"));
         panel.Children.Add(include);
-        if (!parameter.IsArray && parameter.Kind is (CommandParameterKind.Switch or CommandParameterKind.Boolean))
+        if (parameter.IsSensitive)
+        {
+            panel.Children.Remove(include);
+            include.Content = parameter.RequestsCredential ? "Prompt for credentials when run" : "Prompt for masked input when run";
+            inputPanel.Children.Add(include);
+            if (parameter.IsArray)
+            {
+                var count = new ComboBox { ItemsSource = Enumerable.Range(1, 64).ToArray(), SelectedIndex = value.PromptCount - 1 };
+                AutomationProperties.SetName(count, parameter.Name + " prompt count");
+                count.SelectionChanged += (_, _) =>
+                {
+                    if (count.SelectedItem is not int number) return;
+                    value.PromptCount = number;
+                    include.IsChecked = true;
+                    UpdateCommand();
+                };
+                inputPanel.Children.Add(new TextBlock { Text = "Number of prompts" });
+                inputPanel.Children.Add(count);
+            }
+        }
+        else if (!parameter.IsArray && parameter.Kind is (CommandParameterKind.Switch or CommandParameterKind.Boolean))
         {
             var boolean = new ComboBox { ItemsSource = new[] { "$true", "$false" }, SelectedIndex = value.Boolean ? 0 : 1,
                 HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -168,7 +189,7 @@ public sealed partial class CommandFormView : UserControl
                 choice.IsVisible = !value.IsExpression;
             }
             inputPanel.Children.Add(input);
-            panel.Children.Add(expression);
+            if (!Form.Description.IsSavedScript) panel.Children.Add(expression);
             input.TextChanged += (_, _) =>
             {
                 if (value.Text == (input.Text ?? "")) return;
@@ -199,7 +220,10 @@ public sealed partial class CommandFormView : UserControl
             };
             panel.Children.Add(new TextBlock
             {
-                Text = UiText.Get(parameter.IsArray ? "ArrayParameterHint" : "ParameterValueHint"), TextWrapping = TextWrapping.Wrap
+                Text = Form.Description.IsSavedScript
+                    ? parameter.IsArray ? "Enter one value per line." : "This value is literal text."
+                    : UiText.Get(parameter.IsArray ? "ArrayParameterHint" : "ParameterValueHint"),
+                TextWrapping = TextWrapping.Wrap
             });
         }
         include.IsCheckedChanged += (_, _) => { value.Included = include.IsChecked == true; UpdateCommand(); };
@@ -207,7 +231,8 @@ public sealed partial class CommandFormView : UserControl
         if (parameter.Position is { } position) details += " | " + string.Format(UiText.Get("ParameterPosition"), position);
         if (parameter.AcceptsPipelineInput) details += " | " + UiText.Get("PipelineInput");
         if (parameter.Aliases.Count > 0) details += "\n" + UiText.Get("ParameterAliases") + " " + string.Join(", ", parameter.Aliases);
-        if (parameter.Choices.Count > 0) details += "\n" + string.Join(", ", parameter.Choices);
+        if (!parameter.IsSensitive && parameter.Choices.Count > 0) details += "\n" + string.Join(", ", parameter.Choices);
+        if (parameter.DefaultHint is not null) details += "\nDefault when omitted: " + parameter.DefaultHint;
         if (parameter.HelpMessage.Length > 0) details += "\n" + parameter.HelpMessage;
         panel.Children.Add(new TextBlock { Text = details, FontSize = 11, TextWrapping = TextWrapping.Wrap });
         if (Compact)

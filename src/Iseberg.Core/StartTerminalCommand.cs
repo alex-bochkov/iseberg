@@ -26,12 +26,16 @@ public sealed class StartTerminalCommand : PSCmdlet
         {
             if (Host.PrivateData?.BaseObject is not WorkbenchHostServices services || services.IsRunspacePushed())
                 throw new PSNotSupportedException("Start-IsebergTerminal requires a local Iseberg runspace.");
-            var executable = InvokeCommand.GetCommand(FilePath, CommandTypes.Application) as ApplicationInfo
-                ?? throw new CommandNotFoundException($"Native application '{FilePath}' was not found.");
+            // An explicit path selected by the file picker is literal, even with wildcard characters.
+            var executable = Path.IsPathFullyQualified(FilePath)
+                ? File.Exists(FilePath) ? FilePath : null
+                : (InvokeCommand.GetCommand(FilePath, CommandTypes.Application) as ApplicationInfo)?.Path;
+            if (executable is null)
+                throw new CommandNotFoundException("The native application was not found. Check the executable name or choose its full path.");
             var directory = WorkingDirectory is null ? SessionState.Path.CurrentFileSystemLocation.ProviderPath :
                 SessionState.Path.GetUnresolvedProviderPathFromPSPath(WorkingDirectory);
             WriteWarning("Input/output will use a separate system terminal. Stop terminates the application and its child processes.");
-            var exitCode = TerminalApplication.RunAsync(executable.Path, ArgumentList, directory, cancellation.Token)
+            var exitCode = TerminalApplication.RunAsync(executable, ArgumentList, directory, cancellation.Token)
                 .GetAwaiter().GetResult();
             SessionState.PSVariable.Set("LASTEXITCODE", exitCode);
             WriteObject(exitCode);

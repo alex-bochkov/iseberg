@@ -115,7 +115,8 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
             {
                 Scripting.Remove(session);
                 DetachDebugger(session);
-                DetachSessionUi(session);
+                DetachGridView(session);
+                DetachHelpWindows(session);
                 if (showCommandHandlers.Remove(session, out var handler))
                     session.Engine.ShowCommandRequested -= handler;
                 if (inputHandlers.Remove(session, out var inputHandler))
@@ -129,6 +130,8 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
             {
                 session.Engine.ConfigureIseObjectModel(Scripting);
                 AttachDebugger(session);
+                AttachGridView(session);
+                AttachHelpWindows(session);
                 Action<ShowCommandRequest> handler = request =>
                     Dispatcher.UIThread.Post(() => ShowConsoleCommand(session, request));
                 showCommandHandlers.Add(session, handler);
@@ -307,20 +310,6 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
     {
         var session = new SessionModel(name ?? $"PowerShell {++sessionNumber}", hostingOptions.SnippetDirectory);
         if (name is not null) sessionNumber = Math.Max(sessionNumber, int.Parse(name["PowerShell ".Length..]));
-        ProgressUpdate? latestProgress = null;
-        Action<ProgressUpdate> progressChanged = progress =>
-        {
-            // Keep one dispatcher callback pending per session, even under very frequent Write-Progress.
-            if (Interlocked.Exchange(ref latestProgress, progress) is not null) return;
-            Dispatcher.UIThread.Post(() =>
-            {
-                var current = Interlocked.Exchange(ref latestProgress, null);
-                if (windowClosed || session != displayedSession || session.Engine.State is SessionState.Ready or SessionState.Disposed) return;
-                DisplayProgress(current is { Completed: false } ? current : null);
-            });
-        };
-        sessionUiHandlers.Add(session, progressChanged);
-        session.Engine.ProgressChanged += progressChanged;
         Workbench.Sessions.Add(session);
         Workbench.SelectedSession = session;
         if (createDocument) NewFile();
@@ -386,7 +375,7 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
         RenderDebugger();
         completionNotice = null;
         SetCommandModules();
-        DisplayProgress(null);
+        RefreshExecutionDashboard();
         if (next is null) return;
         ConsoleEditor.Document = next.ConsoleDocument;
         ConsoleEditor.TextArea.ReadOnlySectionProvider = next.Console;
@@ -431,6 +420,7 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
     private void FlushOutput()
     {
         if (windowClosed) return;
+        RefreshExecutionDashboard();
         var refresh = false;
         foreach (var session in Workbench.Sessions)
         {
@@ -496,6 +486,7 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
 
     private void RefreshState()
     {
+        RefreshExecutionDashboard();
         SessionTabs.IsVisible = hostingOptions.ShowSessionTabs && Workbench.ShowSessionTabs;
         var state = displayedSession?.Engine.State ?? SessionState.Starting;
         var ready = state == SessionState.Ready;
@@ -584,6 +575,8 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
             case "MatchBrace": case "SelectBrace": NavigateBrace(action == "SelectBrace"); break;
             case "Run": if (session?.Engine.State == SessionState.Debugging) session.Engine.Resume(DebuggerResumeAction.Continue); else await RunScriptAsync(false); break;
             case "RunSelection": await RunScriptAsync(true); break;
+            case "RunWithParameters": await RunScriptAsync(false, withParameters: true); break;
+            case "RunInTerminal": await RunInTerminalAsync(); break;
             case "Stop": if (session is not null) await session.Engine.StopAsync(); break;
             case "Continue": session?.Engine.Resume(DebuggerResumeAction.Continue); break;
             case "BreakAll": session?.Engine.BreakAll(); break;
@@ -709,7 +702,7 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
         if (initialized && !closingInProgress && !windowClosed) await SaveWorkbenchAsync();
     }
 
-    private async Task RunScriptAsync(bool selection)
+    private async Task RunScriptAsync(bool selection, bool withParameters = false)
     {
         var session = displayedSession;
         var file = displayedFile;
@@ -722,25 +715,37 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
             var text = ScriptEditorControl.CaptureText(EditorTextScope.SelectionOrCurrentLine).Text;
             if (session.Engine.State == SessionState.Debugging) await EvaluateConsoleAsync(session, text);
             else if (session.Engine.IsNestedPromptActive) await EvaluateNestedConsoleAsync(session, text);
-            else await session.Engine.ExecuteAsync(text);
+            else await ExecuteEditorTextAsync(session, file, text, true);
         }
         else
         {
+            if (withParameters && (file.File.Path is null || file.File.IsRemote || session.Engine.IsRunspacePushed))
+                throw new InvalidOperationException("Run with Parameters requires a saved script in a local PowerShell session.");
             if (session.Engine.IsRemote && file.File.Path is not null && !file.File.IsRemote)
                 throw new InvalidOperationException("Open or save the script on the remote machine before running a named script. F8 can run local text remotely.");
             // A host can still change the selected document or edit it behind a modal dialog.
             var document = file.File;
             var requestedText = document.Text;
+            var originalPath = document.Path;
             void VerifyRequest()
             {
                 VerifyOwnedFile(session, file);
                 if (closingInProgress || displayedSession != session || displayedFile != file ||
                     session.Engine.RunspaceId != runspaceId || file.File != document || document.Text != requestedText ||
+                    (withParameters && document.Path != originalPath) ||
                     fileOperations.Contains(file))
                     throw new InvalidOperationException("The document or connection changed. Check the script before running again.");
             }
             VerifyRequest();
-            if (settings.PromptToSaveBeforeRun && file.File.IsDirty)
+            string? parameterizedScript = null;
+            if (withParameters && file.File.IsDirty)
+            {
+                var save = await Dialogs.ChooseAsync(HostWindow, "Run with Parameters",
+                    $"Save changes to {file.File.Name} before choosing parameters?", "Save", "Cancel");
+                if (save != "Save") return;
+                VerifyRequest();
+            }
+            if (!withParameters && settings.PromptToSaveBeforeRun && file.File.IsDirty)
             {
                 var answer = await Dialogs.ChooseAsync(HostWindow, "Save before running", $"Save {file.File.Name} before running?", "Save", "Run without saving", "Cancel");
                 if (answer is null or "Cancel") return;
@@ -750,7 +755,7 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
                 if (answer == "Run without saving")
                 {
                     if (file.File.Breakpoints.Count > 0) throw new InvalidOperationException("Save this script to run with breakpoints.");
-                    await session.Engine.ExecuteAsync(requestedText);
+                    await ExecuteEditorTextAsync(session, file, requestedText, false);
                     await RefreshDebuggerAsync(session, reconcile: true);
                     FlushOutput(); RefreshState(); return;
                 }
@@ -759,6 +764,14 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
             {
                 if ((file.File.IsDirty || file.File.Path is null) && !await SaveFileAsync(file)) return;
                 VerifyRequest();
+                if (withParameters)
+                {
+                    await VerifyRunTargetAsync(session, file, runspaceId);
+                    VerifyRequest();
+                    parameterizedScript = await PrepareScriptRunAsync(session, file);
+                    if (parameterizedScript is null) return;
+                    VerifyRequest();
+                }
                 foreach (var tab in session.Files.ToArray())
                 {
                     if (!session.Files.Contains(tab) || tab.File.Path is not { } path || !FileInCurrentRunspace(session, tab)) continue;
@@ -772,7 +785,12 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
             }
             if (file.File.Path is not null) await VerifyRunTargetAsync(session, file, runspaceId);
             VerifyRequest();
-            await session.Engine.ExecuteAsync(requestedText, file.File.Path);
+            if (parameterizedScript is not null)
+                await session.Engine.ExecuteParameterizedScriptAsync(parameterizedScript, file.File.Path!);
+            else if (file.File.Path is null)
+                await ExecuteEditorTextAsync(session, file, requestedText, false);
+            else
+                await session.Engine.ExecuteAsync(requestedText, file.File.Path);
         }
         await RefreshDebuggerAsync(session, reconcile: true);
         FlushOutput();
@@ -1009,6 +1027,9 @@ public sealed partial class WorkbenchControl : UserControl, IAsyncDisposable
             item.IsEnabled = action switch
             {
                 "Run" => displayedFile is not null && (ready || paused) && displayedSession?.Evaluating != true,
+                "RunWithParameters" => ready && displayedFile?.File is { Path: not null, IsRemote: false }
+                    && displayedSession?.Engine.IsRunspacePushed == false && !closingInProgress,
+                "RunInTerminal" => ready && displayedSession?.Engine.IsRunspacePushed == false && !closingInProgress,
                 "RunSelection" => displayedFile is not null && (ready || paused || nested) && displayedSession?.Evaluating != true,
                 "Stop" => state is SessionState.Running or SessionState.Debugging or SessionState.NestedPrompt,
                 "StepInto" or "StepOver" or "StepOut" or "Continue" => paused && displayedSession?.Evaluating != true,

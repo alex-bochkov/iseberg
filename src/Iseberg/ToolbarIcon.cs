@@ -30,7 +30,7 @@ public sealed class ToolbarIcon : Control
         if (!Shapes.TryGetValue(path, out var shape)) Shapes[path] = shape = Geometry.Parse(path);
         var ink = DesktopTheme.Brush(Kind switch
         {
-            "Run" or "Continue" or "RunSelection" or "Selection" => "RunInkBrush",
+            "Run" or "Continue" or "RunSelection" or "Selection" or "RunWithParameters" or "RunInTerminal" => "RunInkBrush",
             "Stop" or "Breakpoint" or "BreakAll" or "Diagnostic" => "ErrorInkBrush",
             "NewSession" or "Save" or "SaveAll" or "Commands" or "DebuggerPanes" => "AccentInkBrush",
             _ => "ControlTextBrush"
@@ -66,6 +66,8 @@ public sealed class ToolbarIcon : Control
         "Replace" => "M2 6H17L13 2 M18 14H3L7 18",
         "GoToLine" => "M2 10H11 M7 6L11 10L7 14 M14 4H18 M14 10H18 M14 16H18",
         "Run" => "M5 3L17 10L5 17Z",
+        "RunWithParameters" => "M2 4H5 M8 4H18 M5 2V6H8V2Z M2 10H7 M2 16H7 M11 8L18 13L11 18Z",
+        "RunInTerminal" => "M2 3H18V17H2Z M5 7L8 10L5 13 M10 13H15",
         "Continue" => "M3 3L14 10L3 17Z M17 3V17",
         "Selection" or "RunSelection" => "M2 4H13 M2 9H7 M2 14H7 M10 8L18 13L10 18Z",
         "Stop" => "M4 4H16V16H4Z",

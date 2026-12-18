@@ -126,6 +126,7 @@ public sealed partial class WorkbenchControl
         var description = await session.Engine.GetCommandFormAsync(name);
         var window = new ShowCommandWindow(new Core.CommandForm(description), displayedFile is not null && !ScriptEditor.IsReadOnly,
             owner => ShowHelpAsync(description.Name, owner));
+        window.Title = PromptTitle(session, window.Title);
         var result = await window.ShowDialog<ShowCommandResult?>(HostWindow);
         if (result is null) return;
         if (result.Run)
@@ -145,9 +146,11 @@ public sealed partial class WorkbenchControl
         {
             Workbench.SelectedSession = session;
             DisplaySession();
+            RefreshExecutionDashboard();
             if (request.Command is null)
             {
                 var picker = new ShowCommandPickerWindow(request.Commands);
+                picker.Title = PromptTitle(session, picker.Title);
                 CloseWhenRequestCompletes(picker, request);
                 request.Response.TrySetResult(await picker.ShowDialog<string?>(HostWindow));
                 return;
@@ -174,6 +177,7 @@ public sealed partial class WorkbenchControl
             {
                 Width = request.Width, Height = request.Height
             };
+            window.Title = PromptTitle(session, window.Title);
             CloseWhenRequestCompletes(window, request);
             var result = await window.ShowDialog<ShowCommandResult?>(HostWindow);
             if (!request.Response.Task.IsCompleted && result is { Run: false })

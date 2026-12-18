@@ -14,10 +14,13 @@ public sealed partial class WorkbenchControl
         {
             Workbench.SelectedSession = session;
             DisplaySession();
+            RefreshExecutionDashboard();
             var window = new HostInputWindow(request);
+            window.Title = PromptTitle(session, window.Title);
             CloseWhenTaskCompletes(window, request.Response.Task);
             var answer = await window.ShowDialog<string?>(HostWindow);
             if (answer is null) request.Response.TrySetCanceled();
+            else if (window.FieldValues is { } values) request.TrySetFieldValues(values);
             else request.Response.TrySetResult(answer);
         }
         catch (InvalidOperationException exception)
@@ -35,7 +38,9 @@ public sealed partial class WorkbenchControl
         {
             Workbench.SelectedSession = session;
             DisplaySession();
+            RefreshExecutionDashboard();
             var window = new HostCredentialWindow(request);
+            window.Title = PromptTitle(session, window.Title);
             CloseWhenTaskCompletes(window, request.Response.Task);
             var answer = await window.ShowDialog<System.Management.Automation.PSCredential?>(HostWindow);
             if (answer is null) request.Response.TrySetCanceled();
@@ -58,7 +63,7 @@ public sealed partial class WorkbenchControl
             DisplaySession();
             var window = new Window
             {
-                Name = "CommandErrorPopup", Title = UiText.Get("CommandErrorTitle"), Width = 640, Height = 360,
+                Name = "CommandErrorPopup", Title = PromptTitle(session, UiText.Get("CommandErrorTitle")), Width = 640, Height = 360,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
                 Content = new TextBox
                 {
@@ -77,6 +82,9 @@ public sealed partial class WorkbenchControl
             request.Response.TrySetException(exception);
         }
     }
+
+    private static string PromptTitle(SessionModel session, string? caption) =>
+        string.IsNullOrWhiteSpace(caption) ? session.DisplayName : $"{session.DisplayName} - {caption}";
 
     private static void CloseWhenTaskCompletes(Window window, Task response) =>
         _ = response.ContinueWith(_ => Dispatcher.UIThread.Post(window.Close),

@@ -39,6 +39,9 @@ public sealed partial class PowerShellSession : IAsyncDisposable
     public event Action<ShowCommandRequest>? ShowCommandRequested;
     public event Action<CommandErrorRequest>? CommandErrorRequested;
     public event Action<ProgressUpdate>? ProgressChanged;
+    public event Action<CommandHelpDocument>? HelpWindowRequested;
+    public event Action<ExecutionError>? ExecutionFailed;
+    public string? ExecutingFile { get; private set; }
     public event Action<DebugLocation?>? DebuggerStopped;
     public event Action? ConsoleCleared;
     public SessionState State { get; private set; } = SessionState.Starting;
@@ -53,7 +56,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
         host = new WorkbenchHost(entry => Output?.Invoke(entry), ReadInput, ReadCredential,
             update => ProgressChanged?.Invoke(update), () => ConsoleCleared?.Invoke(), ReadShowCommand,
             () => runspace, () => IsRunspacePushed, remote => PushRunspace(remote, false), PopRunspace,
-            EnterNestedPrompt, ExitNestedPrompt, ReadCommandError, Snippets);
+            EnterNestedPrompt, ExitNestedPrompt, ReadCommandError, Snippets, ShowGrid, ShowHelpDocument);
         var initialState = InitialSessionState.CreateDefault2();
         // The default Unix function clears a terminal instead of this graphical host.
         initialState.Commands.Remove("Clear-Host", typeof(SessionStateFunctionEntry));
@@ -92,6 +95,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
             )
             Show-IsebergCommand @PSBoundParameters
             """));
+        RegisterWorkbenchCommands(initialState);
         localRunspace = RunspaceFactory.CreateRunspace(host, initialState);
         runspace.ThreadOptions = PSThreadOptions.ReuseThread;
         if (OperatingSystem.IsWindows())
@@ -126,6 +130,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
             await Task.Run(() =>
             {
                 runspace.Open();
+                InstallCommandRouting(localRunspace);
                 runspace.Debugger.SetDebugMode(DebugModes.LocalScript);
                 runspace.Debugger.DebuggerStop += OnDebuggerStop;
                 var config = OperatingSystem.IsWindows()
@@ -156,7 +161,17 @@ public sealed partial class PowerShellSession : IAsyncDisposable
         return ExecuteAsync("ISE Add-ons menu action", null, action);
     }
 
-    private async Task ExecuteAsync(string script, string? filePath, ScriptBlock? action)
+    /// <summary>Run a command prepared for a saved script without echoing its arguments.</summary>
+    public Task ExecuteParameterizedScriptAsync(string invocation, string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(invocation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (IsRunspacePushed) throw new PSNotSupportedException("Run with Parameters requires a local session.");
+        return ExecuteAsync(invocation, filePath, null, configure: shell => shell.AddScript(invocation, useLocalScope: false));
+    }
+
+    private async Task ExecuteAsync(string script, string? filePath, ScriptBlock? action,
+        Action<PowerShell>? configure = null)
     {
         if (!await gate.WaitAsync(0))
             throw new InvalidOperationException("This PowerShell tab is busy.");
@@ -166,6 +181,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
             EnsureReady();
             BeginOperation();
             started = true;
+            ExecutingFile = filePath;
             SetState(SessionState.Running);
             Output?.Invoke(new(Prompt + (filePath ?? script) + Environment.NewLine, OutputKind.Command, Prompt.Length));
             await Task.Run(() =>
@@ -179,7 +195,8 @@ public sealed partial class PowerShellSession : IAsyncDisposable
                 using var shell = CreateShell();
                 try
                 {
-                    if (action is not null)
+                    if (configure is not null) configure(shell);
+                    else if (action is not null)
                         // Keep the original block, including module/session state and GetNewClosure().
                         shell.AddScript(". $args[0]", useLocalScope: false).AddArgument(action);
                     else if (filePath is null)
@@ -203,6 +220,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
                 }
                 catch (RuntimeException exception)
                 {
+                    ExecutionFailed?.Invoke(ExecutionError.From(exception.ErrorRecord));
                     Output?.Invoke(new(exception.ErrorRecord.ToString() + Environment.NewLine, OutputKind.Error));
                 }
                 finally
@@ -215,6 +233,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
         }
         finally
         {
+            if (started) ExecutingFile = null;
             try { if (started && !disposing) SetState(SessionState.Ready); }
             finally { gate.Release(); }
         }
@@ -227,6 +246,7 @@ public sealed partial class PowerShellSession : IAsyncDisposable
         {
             if (disposed) return Task.CompletedTask;
             stopRequested = true;
+            CancelPendingGrid();
             pendingInput?.Response.TrySetCanceled();
             pendingCredential?.Response.TrySetCanceled();
             pendingShowCommand?.Response.TrySetCanceled();
@@ -383,7 +403,13 @@ public sealed partial class PowerShellSession : IAsyncDisposable
     {
         var shell = PowerShell.Create();
         shell.Runspace = runspace;
-        shell.Streams.Error.DataAdded += (_, e) => Output?.Invoke(new(shell.Streams.Error[e.Index].ToString() + Environment.NewLine, OutputKind.Error));
+        shell.Streams.Error.DataAdded += (_, e) =>
+        {
+            var error = shell.Streams.Error[e.Index];
+            if (State is SessionState.Running or SessionState.Debugging or SessionState.NestedPrompt)
+                ExecutionFailed?.Invoke(ExecutionError.From(error));
+            Output?.Invoke(new(error.ToString() + Environment.NewLine, OutputKind.Error));
+        };
         return shell;
     }
 

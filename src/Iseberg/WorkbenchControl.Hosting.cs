@@ -19,7 +19,6 @@ public sealed partial class WorkbenchControl
     private Window? hostWindow;
     private Task? initializationTask;
     private Task? disposalTask;
-    private readonly Dictionary<SessionModel, Action<ProgressUpdate>> sessionUiHandlers = [];
 
     private Window HostWindow => hostWindow ?? TopLevel.GetTopLevel(this) as Window
         ?? throw new InvalidOperationException("Attach the workbench to an Avalonia Window before using dialog or platform operations.");
@@ -210,6 +209,7 @@ public sealed partial class WorkbenchControl
     private async Task DisposeCoreAsync()
     {
         windowClosed = true;
+        CloseGridViews();
         IsEnabled = false;
         windowCancellation.Cancel();
         outputTimer.Stop(); autoSaveTimer.Stop(); completionTimer.Stop(); persistenceTimer.Stop();
@@ -235,7 +235,7 @@ public sealed partial class WorkbenchControl
             if (credentialHandlers.Remove(session, out var credentialHandler)) session.Engine.CredentialRequested -= credentialHandler;
             if (commandErrorHandlers.Remove(session, out var errorHandler)) session.Engine.CommandErrorRequested -= errorHandler;
             DetachDebugger(session);
-            DetachSessionUi(session);
+            DetachHelpWindows(session);
             try { await session.Engine.DisposeAsync(); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or
                 System.Management.Automation.RuntimeException or OperationCanceledException)
@@ -291,12 +291,6 @@ public sealed partial class WorkbenchControl
     private void RemoveRecovery(Guid id)
     {
         if (hostingOptions.EnablePersistence) recovery.Remove(id);
-    }
-
-    private void DetachSessionUi(SessionModel session)
-    {
-        if (!sessionUiHandlers.Remove(session, out var handlers)) return;
-        session.Engine.ProgressChanged -= handlers;
     }
 
     internal void HandleHostKeyDown(KeyEventArgs args) => OnWindowKeyDown(this, args);

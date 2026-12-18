@@ -18,6 +18,7 @@ public sealed class ScriptTab : ObservableModel
     private readonly List<(TextAnchor Anchor, BreakpointSpec Spec)> breakpointAnchors = [];
     public ScriptFile File { get; private set; }
     public TextDocument Document { get; }
+    internal long Revision { get; private set; }
     internal ScriptViewState? ViewState { get; set; }
     public ScriptTab(ScriptFile file)
     {
@@ -31,6 +32,7 @@ public sealed class ScriptTab : ObservableModel
         };
         Document.TextChanged += (_, _) =>
         {
+            Revision++;
             // Reloading or editing an inactive tab invalidates its selection and fold ranges.
             ViewState = null;
             File.Text = Document.Text;
@@ -130,6 +132,16 @@ public sealed class SessionModel : ObservableModel
     public string DisplayName => Engine.IsRemote ? $"{Name} [{Engine.RemoteComputerName}]" : Name;
     internal void RefreshRunspaceIdentity() => Changed(nameof(DisplayName));
     public PowerShellSession Engine { get; }
+    internal SessionExecution Execution { get; }
+    public bool WaitingForInput { get; private set; }
+
+    internal void RefreshWaitingBadge()
+    {
+        var waiting = Engine.IsWaitingForInput;
+        if (WaitingForInput == waiting) return;
+        WaitingForInput = waiting;
+        Changed(nameof(WaitingForInput));
+    }
     public ObservableCollection<ScriptTab> Files { get; } = [];
     public ConsoleBuffer Console { get; } = new();
     public TextDocument ConsoleDocument => Console.Document;
@@ -167,6 +179,7 @@ public sealed class SessionModel : ObservableModel
     {
         Name = name;
         Engine = new(snippetDirectory);
+        Execution = new(Engine);
         Engine.Output += output.Enqueue;
         Engine.ConsoleCleared += () => output.Clear(clearTranscript: true);
     }

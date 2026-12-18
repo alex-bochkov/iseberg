@@ -6,7 +6,7 @@
         x:Class="Iseberg.WorkbenchControl"
         FontFamily="{DynamicResource DesktopFontFamily}" FontSize="{DynamicResource DesktopFontSize}"
         Background="{DynamicResource ControlBrush}" Foreground="{DynamicResource ControlTextBrush}">
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
     <Menu x:Name="WorkbenchMenu" Grid.Row="0">
       <MenuItem Header="_File">
         <MenuItem Header="_New" InputGesture="Ctrl+N" Tag="New" Click="OnAction" />
@@ -62,6 +62,8 @@
       <MenuItem Header="_Tools">
         <MenuItem Header="_Run Script" InputGesture="F5" Tag="Run" Click="OnAction" />
         <MenuItem Header="Run _Selection" InputGesture="F8" Tag="RunSelection" Click="OnAction" />
+        <MenuItem Tag="RunWithParameters" Click="OnAction" />
+        <MenuItem Tag="RunInTerminal" Click="OnAction" />
         <MenuItem Header="_Stop Operation" InputGesture="Ctrl+Pause" Tag="Stop" Click="OnAction" />
         <Separator />
         <MenuItem Header="Start _IntelliSense" InputGesture="Ctrl+Space" Tag="Complete" Click="OnAction" />
@@ -156,6 +158,8 @@
             <Border DockPanel.Dock="Right" Width="24" Margin="4,0,0,0">
               <Button Classes="close" Click="OnCloseSession" ToolTip.Tip="{local:Ui ClosePowerShellTab}" AutomationProperties.Name="{local:Ui ClosePowerShellTab}"><local:ToolbarIcon Kind="Close" Width="16" Height="16" /></Button>
             </Border>
+            <TextBlock DockPanel.Dock="Right" IsVisible="{Binding WaitingForInput}" Margin="6,0,0,0"
+                       Text="{local:Ui ExecutionWaiting}" Foreground="{DynamicResource AccentInkBrush}" VerticalAlignment="Center" />
             <TextBlock Text="{Binding DisplayName}" TextTrimming="PrefixCharacterEllipsis" VerticalAlignment="Center"
                        ToolTip.Tip="{Binding DisplayName}" />
           </DockPanel>
@@ -185,18 +189,12 @@
           <TextBlock Grid.Row="2" x:Name="Diagnostics" Foreground="{DynamicResource ErrorInkBrush}" Background="{DynamicResource WindowBrush}" Padding="10,4" IsVisible="False" TextWrapping="Wrap" MaxHeight="45" AutomationProperties.Name="Script diagnostics" />
         </Grid>
         <GridSplitter x:Name="PaneSplitter" Grid.Row="1" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource ControlBrush}" AutomationProperties.Name="Script and console pane divider" />
-        <Grid x:Name="ConsolePane" Grid.Row="2" RowDefinitions="*,Auto" Background="{DynamicResource WindowBrush}">
+        <Grid x:Name="ConsolePane" Grid.Row="2" Background="{DynamicResource WindowBrush}">
           <editor:AccessibleTextEditor x:Name="ConsoleEditor"
                            FontFamily="Consolas, Cascadia Code, DejaVu Sans Mono, Menlo, monospace"
                            FontSize="16" Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource WindowTextBrush}"
                            WordWrap="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                            AutomationProperties.Name="PowerShell console" />
-          <Border Grid.Row="1" x:Name="ProgressPanel" IsVisible="False" Background="{DynamicResource ControlBrush}" Padding="8,4" VerticalAlignment="Bottom">
-            <StackPanel Spacing="3">
-              <TextBlock x:Name="ProgressText" />
-              <ProgressBar x:Name="ScriptProgress" Minimum="0" Maximum="100" Height="8" />
-            </StackPanel>
-          </Border>
         </Grid>
       </Grid>
       <GridSplitter Grid.Column="1" x:Name="DebuggerSplitter" IsVisible="False" Width="5" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="{DynamicResource ControlBrush}" AutomationProperties.Name="{local:Ui DebuggerPaneDivider}" />
@@ -270,7 +268,51 @@
         </Grid>
       </Border>
     </Grid>
-    <Border x:Name="WorkbenchStatusBar" Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource ControlBrush}">
+    <Border Grid.Row="4" x:Name="ExecutionDashboard" IsVisible="False" Padding="10,3"
+            BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource ControlBrush}"
+            AutomationProperties.Name="{local:Ui ExecutionSummary}">
+      <StackPanel Spacing="3">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+          <TextBlock x:Name="ExecutionState" FontWeight="SemiBold" VerticalAlignment="Center"
+                     Foreground="{DynamicResource AccentInkBrush}" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Grid.Column="1" x:Name="ExecutionTarget" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                     ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+          <TextBlock Grid.Column="2" x:Name="ExecutionElapsed" VerticalAlignment="Center"
+                     AutomationProperties.Name="{local:Ui ExecutionElapsed}" />
+          <Button Grid.Column="3" x:Name="ExecutionStop" Classes="tool caption" Tag="Stop" Click="OnAction"
+                  AutomationProperties.Name="{local:Ui StopLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <local:ToolbarIcon Kind="Stop" Width="13" Height="13" />
+              <TextBlock Text="{local:Ui StopLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <Border x:Name="ProgressPanel" IsVisible="False">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+            <TextBlock x:Name="ProgressContext" TextTrimming="CharacterEllipsis" MaxWidth="140" VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <TextBlock x:Name="ProgressText" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <ProgressBar x:Name="ScriptProgress" Grid.Column="2" Minimum="0" Maximum="100" Height="7" Width="112"
+                         AutomationProperties.Name="{Binding Text, ElementName=ProgressText}" VerticalAlignment="Center" />
+            <TextBlock x:Name="ProgressPercent" Grid.Column="3" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <Grid x:Name="ExecutionErrorPanel" ColumnDefinitions="Auto,*,Auto,Auto,Auto" IsVisible="False" ColumnSpacing="6">
+          <local:ToolbarIcon Kind="Diagnostic" Width="15" Height="15" />
+          <TextBlock x:Name="ExecutionFailure" Grid.Column="1" Foreground="{DynamicResource ErrorInkBrush}"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+          <Button x:Name="ExecutionJump" Grid.Column="2" Classes="tool caption" Content="{local:Ui ExecutionSource}" Click="OnExecutionJump" />
+          <Button x:Name="ExecutionCopy" Grid.Column="3" Classes="tool caption" Content="{local:Ui ExecutionCopy}" Click="OnExecutionCopy"
+                  ToolTip.Tip="{local:Ui ExecutionCopyHint}" />
+          <Button x:Name="ExecutionDismiss" Grid.Column="4" Classes="close" Click="OnExecutionDismiss"
+                  AutomationProperties.Name="{local:Ui ExecutionDismiss}" ToolTip.Tip="{local:Ui ExecutionDismiss}">
+            <local:ToolbarIcon Kind="Close" Width="12" Height="12" />
+          </Button>
+        </Grid>
+      </StackPanel>
+    </Border>
+    <Border x:Name="WorkbenchStatusBar" Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource ControlBrush}">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="10,1">
         <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="0,0,8,0" Fill="{DynamicResource AccentInkBrush}" />
         <TextBlock Grid.Column="1" x:Name="StatusText" Text="{local:Ui Starting}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"

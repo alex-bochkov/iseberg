@@ -19,12 +19,18 @@ public static class TerminalApplication
         cancellationToken.ThrowIfCancellationRequested();
         if (OperatingSystem.IsWindows())
         {
+            // A batch file can cause Windows to route the arguments through cmd's parser.
+            var extension = Path.GetExtension(executable.TrimEnd(' ', '.'));
+            if (extension.Equals(".bat", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Batch files need a command interpreter. Open a PowerShell terminal and run the batch file there.");
             using var process = StartWindows(executable, arguments, workingDirectory);
-            try { await process.WaitForExitAsync(cancellationToken); }
+            try { await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException)
             {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync(CancellationToken.None);
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (process.HasExited) { }
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
             return process.ExitCode;

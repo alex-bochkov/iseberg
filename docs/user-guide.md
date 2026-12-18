@@ -153,6 +153,32 @@ Running named files uses their real paths, preserving `$PSScriptRoot`, `$PSComma
 
 The save-before-run preference prompts for modified scripts; explicitly choosing **Run without saving** executes the edited text in memory without named-file metadata and is not allowed with breakpoints. With prompting disabled, modified named scripts are saved automatically; untitled scripts run in memory unless breakpoints require saving.
 
+### Run with Parameters
+
+Save the script as a local `.ps1` file. Choose **Tools > Run with Parameters** and check the script, computer and PowerShell tab shown in the dialog. Select a parameter set, supply required values, and include only the optional values you want to override. Omitted parameters keep their script defaults. Click **Run script** to execute in the current tab. F5 and F8 still work independently.
+
+Try this example in a new file. It uses sample data and makes no external connections.
+
+```powershell
+param(
+    [Parameter(Mandatory, HelpMessage='Choose a cluster')]
+    [ValidateSet('Blue', 'Green')][string] $Cluster,
+    [ValidateRange(1, 10)][int] $Count = 3
+)
+
+1..$Count | ForEach-Object {
+    [pscustomobject]@{ Cluster = $Cluster; Node = "node-$_"; Ready = ($_ % 2 -eq 1) }
+} | Out-GridView -Title 'Choose nodes' -PassThru
+```
+
+The form reads the static `param()` declaration without evaluating default expressions or running validation scripts. Use F5 for dynamic parameters. PowerShell applies the final binding and any custom validation at execution.
+
+**Save preset** lets you name a selection of included fields for this script. Presets store the fields you explicitly approve as plain text beside your settings. Save only non-sensitive values. Recognized credentials, secure strings and common secret names prompt at execution and stay out of presets and generated command text. Use secure parameter types for secrets. A script can still print or log values it receives.
+
+### Tracking a run
+
+Each PowerShell tab tracks its own target, elapsed time, waiting state and progress. A completed child activity reveals its parent again. A tab awaiting input shows a badge. You can stop a running pipeline from its status panel or with **Shift+F5**. On error, the panel shows the category, error ID and available source location. Jump to a matching open source file, or copy a brief summary containing the engine version, category and line and column numbers. The copied summary leaves out code, paths, error IDs and messages.
+
 ### Profiles
 
 Profiles are opt-in under **Tools > Load profiles in new PowerShell tabs**. `$PROFILE` points to `Iseberg_profile.ps1` in the usual user PowerShell configuration directory, alongside the shared `profile.ps1`. Loading profiles executes all four profile locations in normal PowerShell order. Startup never silently changes execution policy or executes user profiles.
@@ -166,6 +192,24 @@ Scripts execute with your account's permissions. This is **not a sandbox**. The 
 ### Input dialogs
 
 `Read-Host`, secure input, credentials, and field prompts use graphical dialogs. Single-choice prompts use radio buttons; multiple-choice prompts use checkboxes with the supplied defaults and help text. Submit returns the selected indices, including an explicitly empty multiple selection. Cancel, Escape, or closing an input dialog stops the requesting pipeline. Stop also cancels outstanding input and closes its dialog; secure values are not written to the transcript.
+
+Missing parameters can share a form with labels, help, validation choices and defaults. Choose True or False explicitly for a required Boolean. Add individual entries for arrays. Correct invalid fields in place without losing the other answers. Secure arrays use masked entries and credential fields collect a username and password together. The dialog title identifies the requesting tab.
+
+### Selecting results
+
+Pipe objects to `Out-GridView` or `ogv` before using formatting commands. Click a column heading to sort. Use Ctrl+F to filter, then select rows and choose **OK**. **Export CSV** writes the filtered display values. The command returns the original selected objects, including properties hidden or shortened in the grid.
+
+| Option | Pipeline behavior |
+|---|---|
+| No option | Continues after opening a results window |
+| `-Wait` | Waits for the window to close |
+| `-OutputMode Single` | Returns one selected object |
+| `-PassThru` or `-OutputMode Multiple` | Returns selected objects |
+| Cancel a selection | Returns no objects |
+
+Close unused results windows when you reach 12. Filter large inputs upstream with `Where-Object` or `Select-Object`. Each grid accepts up to 50,000 rows, 500,000 cells and 32 million display characters. It shows up to 64 columns and 4,096 characters per cell. The grid masks recognized sensitive fields. Review properties before displaying or exporting data.
+
+In local tabs, `Get-Help Get-Process -ShowWindow` opens Iseberg's help viewer. Call the graphical commands by name, including module-qualified names. Passing a raw native cmdlet object directly to the call operator can bypass the desktop adapters. `Out-Host -Paging` writes to the scrollable transcript without waiting for a key.
 
 ### Nested prompts
 
@@ -185,7 +229,11 @@ Raw cursor/window positioning, resizing, cursor-size changes, `ReadKey`, `FlushI
 
 ### Interactive native applications
 
-For an interactive native application, explicitly opt into a separate terminal:
+Choose **Tools > Run in Terminal** from an idle local tab. Open a separate PowerShell session, run the saved local script, or launch a native application. Choose the working folder and enter one literal argument per line. PowerShell mode requires an installed `pwsh`. On Windows, run batch files inside the PowerShell terminal.
+
+The new process has its own variables, loaded modules and console. It cannot see your tab's variables or debugger. Avoid putting secrets on any process command line. Launching the script starts it from the beginning, so check for earlier side effects before running it again. Iseberg never retries a script automatically in the terminal.
+
+You can also use the cmdlet directly.
 
 ```powershell
 Start-IsebergTerminal my-native-app -ArgumentList @('argument with spaces') -WorkingDirectory $PWD

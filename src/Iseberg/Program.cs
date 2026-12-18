@@ -11,6 +11,16 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Passing a raw native CmdletInfo to '&' bypasses PowerShell's name lookup.
+        // Fail that call locally before a fallback resolver can load the legacy
+        // WPF host. Its background STA can terminate the entire Avalonia process.
+        // Keep this guard in the desktop entry point, outside the reusable library.
+        System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += static (_, name) =>
+            string.Equals(name.Name, "Microsoft.PowerShell.GraphicalHost", StringComparison.OrdinalIgnoreCase)
+                ? throw new System.IO.FileLoadException(
+                    "Invoke Out-GridView, Show-Command or Get-Help by name in Iseberg.")
+                : null;
+
         var checkRuntime = args is ["--check-runtime"];
         try
         {

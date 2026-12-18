@@ -43,6 +43,16 @@ On Windows GitHub Actions also runs the native EditorHost smoke test against the
 
 Both Windows ZIP producers use build/Test-Distribution.ps1. The script extracts each locally built archive into a new temporary folder and verifies its contents before launching the extracted executable. Full builds require the core assemblies, runtime files, license and Windows launcher. Compact builds require a single executable. The script deletes the temporary copy on exit. Only run this check on a trusted build because it executes the supplied program.
 
+### Interactive Windows checks
+
+On Windows, `packaging/Package.ps1` also checks the full ZIP before producing the installer. Both signed and unsigned packaging run this suite. Reproduce it with x64 PowerShell 7.4 or later on a Windows desktop with the .NET 10 or 11 SDK, using a trusted full package from this repository.
+
+```powershell
+./build/Test-InteractiveHost.ps1 -Archive ./Iseberg-0.0.65-ci-win-x64.zip
+```
+
+Substitute the actual ZIP path. The runner compiles `build/InteractiveChecks` against the package's assemblies, drives 73 workbench scenarios and runs four window scenarios in separate processes. The cases cover input, typed and secure fields, choices, output, progress, cancellation, reuse, help, Show-Command and Out-GridView. Missing results, worker crashes, timeouts and failed assertions fail the build. Unexpected choice prompts are canceled. Check `TestResults/Interactive/Compatibility.csv` for case IDs and evidence. The Windows build uploads diagnostics even on failure. For the single-file compact package, `--check-runtime` checks core interactions using host callbacks.
+
 See the [engineering review](engineering-review.md) for the benchmark procedure, recovery checks and remaining manual release tests.
 
 ## Publish

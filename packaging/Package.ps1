@@ -48,6 +48,8 @@ if ($IsWindows) {
     $archive = Join-Path $staging "$name.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory($publish, $archive)
     & (Join-Path $root 'build' 'Test-Distribution.ps1') -Archive $archive
+    # Exercise the actual signed or unsigned Windows archive before staging it for release.
+    & (Join-Path $root 'build' 'Test-InteractiveHost.ps1') -Archive $archive
     dotnet tool restore
     dotnet tool run wix -- extension add WixToolset.UI.wixext/5.0.2
     dotnet tool run wix -- build (Join-Path $PSScriptRoot 'Windows.wxs') -arch x64 `

@@ -9,14 +9,22 @@ namespace Iseberg;
 
 public sealed class HostInputWindow : Window
 {
+    internal Dictionary<string, System.Management.Automation.PSObject>? FieldValues { get; private set; }
+
     public HostInputWindow(InputRequest request)
     {
         ClassicDialog.Apply(this);
-        Title = request.Caption;
+        Title = string.IsNullOrWhiteSpace(request.Caption) ? "PowerShell input" : request.Caption;
         Width = 480;
+        MinWidth = 360;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
+        if (request.Fields.Count != 0)
+        {
+            ShowFields(request);
+            return;
+        }
         var body = new StackPanel { Margin = new(16), Spacing = 12 };
         body.Children.Add(new TextBlock { Text = request.Message, TextWrapping = TextWrapping.Wrap });
         var input = new TextBox { Name = "HostInput", IsUndoEnabled = !request.Secret, MinHeight = 30, Height = 30, HorizontalAlignment = HorizontalAlignment.Stretch, PasswordChar = request.Secret ? '*' : '\0' };
@@ -60,5 +68,42 @@ public sealed class HostInputWindow : Window
             if (choices.Count == 0) input.Focus();
             else (choices.FirstOrDefault(choice => choice.IsChecked == true) ?? choices[0]).Focus();
         };
+    }
+
+    private void ShowFields(InputRequest request)
+    {
+        var form = new StackPanel { Spacing = 16, Margin = new(0, 0, 8, 0) };
+        if (!string.IsNullOrWhiteSpace(request.FieldMessage))
+            form.Children.Add(new TextBlock { Text = request.FieldMessage, TextWrapping = TextWrapping.Wrap });
+        var fields = request.Fields.Select((field, i) => new HostInputField(field, i, () => Dialogs.RegisterNames(this))).ToArray();
+        foreach (var field in fields) form.Children.Add(field);
+        var submit = new Button { Name = "HostInputSubmit", Content = UiText.Get("OK"), MinWidth = 76, Height = 30, IsDefault = true };
+        var cancel = new Button { Name = "HostInputCancel", Content = UiText.Get("Cancel"), MinWidth = 76, Height = 30, IsCancel = true };
+        cancel.Click += (_, _) => Close(null);
+        submit.Click += (_, _) =>
+        {
+            var values = new Dictionary<string, System.Management.Automation.PSObject>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in fields)
+            {
+                if (field.TryAddValue(values)) continue;
+                PromptField.DisposeValues(values.Values);
+                return;
+            }
+            FieldValues = values;
+            Close("");
+        };
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8,
+            Children = { submit, cancel }
+        };
+        var panel = new Grid { RowDefinitions = new("*,Auto"), Margin = new(16), RowSpacing = 16 };
+        panel.Children.Add(new ScrollViewer { Content = form, MaxHeight = 440 });
+        Grid.SetRow(buttons, 1);
+        panel.Children.Add(buttons);
+        Content = panel;
+        Dialogs.RegisterNames(this);
+        Opened += (_, _) => fields[0].FocusInput();
+        Closed += (_, _) => { foreach (var field in fields) field.ClearSecrets(); };
     }
 }

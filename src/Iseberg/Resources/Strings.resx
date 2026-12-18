@@ -236,6 +236,23 @@
   <data name="ZoomOut" xml:space="preserve"><value>Zoom _Out</value></data>
   <data name="Run" xml:space="preserve"><value>_Run Script</value></data>
   <data name="RunSelection" xml:space="preserve"><value>Run _Selection</value></data>
+  <data name="RunWithParameters" xml:space="preserve"><value>Run with _Parameters...</value></data>
+  <data name="RunInTerminal" xml:space="preserve"><value>Run in _Terminal...</value></data>
+  <data name="ExecutionRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="ExecutionWaiting" xml:space="preserve"><value>Waiting for input</value></data>
+  <data name="ExecutionPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="ExecutionNested" xml:space="preserve"><value>Nested prompt</value></data>
+  <data name="ExecutionErrors" xml:space="preserve"><value>Finished with errors</value></data>
+  <data name="ExecutionElapsed" xml:space="preserve"><value>Elapsed time</value></data>
+  <data name="ExecutionSummary" xml:space="preserve"><value>Execution summary</value></data>
+  <data name="ExecutionLocal" xml:space="preserve"><value>Local</value></data>
+  <data name="ExecutionCommand" xml:space="preserve"><value>PowerShell command</value></data>
+  <data name="ExecutionSource" xml:space="preserve"><value>Go to source</value></data>
+  <data name="ExecutionCopy" xml:space="preserve"><value>Copy redacted</value></data>
+  <data name="ExecutionCopyHint" xml:space="preserve"><value>Copy only the PowerShell version, error category and line and column numbers</value></data>
+  <data name="ExecutionCopied" xml:space="preserve"><value>Copied</value></data>
+  <data name="ExecutionDismiss" xml:space="preserve"><value>Dismiss last error</value></data>
+  <data name="ExecutionLocation" xml:space="preserve"><value>Line {0}, column {1}</value></data>
   <data name="Stop" xml:space="preserve"><value>_Stop Operation</value></data>
   <data name="Complete" xml:space="preserve"><value>Start _IntelliSense</value></data>
   <data name="Snippets" xml:space="preserve"><value>_Snippets...</value></data>

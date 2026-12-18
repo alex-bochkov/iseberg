@@ -57,6 +57,8 @@ The editor and console share a PowerShell session. **Ctrl+N** opens another scri
 
 ## Working in Iseberg
 
+- **Choose results interactively.** Pipe objects to [`Out-GridView -PassThru`](docs/user-guide.md#selecting-results) to filter, sort and return the selected objects to PowerShell.
+- **Run a saved script with inputs.** Choose [Tools > Run with Parameters](docs/user-guide.md#run-with-parameters) to review the target and save reusable values. Choose [Run in Terminal](docs/user-guide.md#interactive-native-applications) for programs that read raw keystrokes.
 - **Debug a script.** Save it, press **F9** on a line, then **F5** to run. When execution pauses, inspect [variables, watches, and the call stack](docs/user-guide.md#variables-watches-and-call-stack).
 - **Find syntax errors.** Select the error count in the status bar to jump to the next problem, even inside folded code.
 - **Work on a remote machine.** Choose **File > New Remote PowerShell Tab** to [connect over SSH or WSMan](docs/user-guide.md#remoting), edit remote files, and debug in that session.

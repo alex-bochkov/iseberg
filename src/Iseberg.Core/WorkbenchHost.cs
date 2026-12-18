@@ -8,7 +8,11 @@ using System.Security;
 namespace Iseberg.Core;
 
 internal sealed record WorkbenchHostServices(Func<ShowCommandRequest, string?> ShowCommand, Action<string> ShowCommandError,
-    Func<bool> IsRunspacePushed, IseSnippetService Snippets);
+    Func<bool> IsRunspacePushed, IseSnippetService Snippets, Action<GridViewRequest> ShowGrid,
+    Action<CommandHelpDocument> ShowHelp)
+{
+    public CmdletInfo NativeHelp { get; } = new("Get-Help", typeof(Microsoft.PowerShell.Commands.GetHelpCommand));
+}
 
 internal sealed class WorkbenchHost : PSHost, IHostSupportsInteractiveSession
 {
@@ -25,10 +29,11 @@ internal sealed class WorkbenchHost : PSHost, IHostSupportsInteractiveSession
     public WorkbenchHost(Action<OutputEntry> write, Func<InputRequest, string> read, Func<CredentialRequest, PSCredential> readCredential,
         Action<ProgressUpdate> progress, Action clear, Func<ShowCommandRequest, string?> showCommand,
         Func<Runspace> currentRunspace, Func<bool> isPushed, Action<Runspace> push, Action pop,
-        Action enterNested, Action exitNested, Action<string> showCommandError, IseSnippetService snippets)
+        Action enterNested, Action exitNested, Action<string> showCommandError, IseSnippetService snippets,
+        Action<GridViewRequest> showGrid, Action<CommandHelpDocument> showHelp)
     {
         ui = new(write, read, readCredential, progress, clear);
-        privateData = PSObject.AsPSObject(new WorkbenchHostServices(showCommand, showCommandError, isPushed, snippets));
+        privateData = PSObject.AsPSObject(new WorkbenchHostServices(showCommand, showCommandError, isPushed, snippets, showGrid, showHelp));
         this.currentRunspace = currentRunspace;
         this.isPushed = isPushed;
         this.push = push;
@@ -73,32 +78,41 @@ internal sealed class WorkbenchHostUi(
     public override void Write(string value) => write(new(value, Style: raw.DefaultStyle));
     public override void Write(ConsoleColor foregroundColor, ConsoleColor backgroundColor, string value) =>
         write(new(value, Style: new(AnsiOutputParser.ConsoleColorHex(foregroundColor), AnsiOutputParser.ConsoleColorHex(backgroundColor))));
-    public override void WriteLine(string value) => Write(value + Environment.NewLine);
+    // PowerShell notifies the host even for suppressed information records. Only its
+    // subsequent WriteLine is displayable. Never format, retain or emit the earlier payload.
+    private int informationThread;
+    public override void WriteInformation(InformationRecord record) =>
+        Volatile.Write(ref informationThread, record.Tags.Contains("PSHOST") ? 0 : Environment.CurrentManagedThreadId);
+
+    public override void WriteLine(string value)
+    {
+        if (Interlocked.Exchange(ref informationThread, 0) == Environment.CurrentManagedThreadId &&
+            IsInformationWrite())
+            write(new(value + Environment.NewLine, OutputKind.Information, Style: raw.DefaultStyle));
+        else
+            Write(value + Environment.NewLine);
+    }
+
+    // The host API supplies neither the stream nor ActionPreference to WriteLine.
+    // A suppressed record must not reclassify the next unrelated output line.
+    private static bool IsInformationWrite() =>
+        new System.Diagnostics.StackTrace(false).GetFrames().Any(frame =>
+            frame.GetMethod() is { Name: "WriteInformation" } method &&
+            method.DeclaringType?.Assembly == typeof(PSObject).Assembly);
     public override void WriteErrorLine(string value) => write(new(value + Environment.NewLine, OutputKind.Error));
     public override void WriteWarningLine(string message) => write(new("WARNING: " + message + Environment.NewLine, OutputKind.Warning));
     public override void WriteVerboseLine(string message) => write(new("VERBOSE: " + message + Environment.NewLine, OutputKind.Verbose));
     public override void WriteDebugLine(string message) => write(new("DEBUG: " + message + Environment.NewLine, OutputKind.Debug));
     public override void WriteProgress(long sourceId, ProgressRecord record) =>
-        progress(new(record.Activity, record.StatusDescription, record.PercentComplete, record.RecordType == ProgressRecordType.Completed));
-
-    public override Dictionary<string, PSObject> Prompt(string caption, string message, Collection<FieldDescription> descriptions)
-    {
-        var values = new Dictionary<string, PSObject>();
-        foreach (var field in descriptions)
+        progress(new(record.Activity, record.StatusDescription, record.PercentComplete, record.RecordType == ProgressRecordType.Completed)
         {
-            var secret = field.ParameterTypeFullName == typeof(SecureString).FullName;
-            var input = read(new(caption, $"{message}\n{field.Name}: {field.HelpMessage}", secret));
-            object value = secret ? ToSecure(input) : input;
-            if (!secret && !string.IsNullOrEmpty(field.ParameterTypeFullName))
-            {
-                var type = Type.GetType(field.ParameterTypeFullName);
-                if (type is not null)
-                    value = LanguagePrimitives.ConvertTo(input, type, CultureInfo.CurrentCulture);
-            }
-            values[field.Name] = PSObject.AsPSObject(value);
-        }
-        return values;
-    }
+            SourceId = sourceId,
+            ActivityId = record.ActivityId,
+            ParentActivityId = record.ParentActivityId
+        });
+
+    public override Dictionary<string, PSObject> Prompt(string caption, string message, Collection<FieldDescription> descriptions) =>
+        PromptField.Read(caption, message, descriptions, read, readCredential);
 
     public override int PromptForChoice(string caption, string message, Collection<ChoiceDescription> choices, int defaultChoice)
     {

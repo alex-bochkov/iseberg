@@ -8,7 +8,29 @@ public enum CommandParameterKind { Text, Switch, Boolean, Choice }
 public sealed record CommandParameterDescription(
     string Name, string TypeName, CommandParameterKind Kind, bool IsMandatory, int? Position,
     bool IsArray, bool IsCommon, bool AllowsEmptyString, bool AcceptsPipelineInput,
-    string HelpMessage, IReadOnlyList<string> Aliases, IReadOnlyList<string> Choices, bool ChoicesIgnoreCase = true);
+    string HelpMessage, IReadOnlyList<string> Aliases, IReadOnlyList<string> Choices, bool ChoicesIgnoreCase = true)
+{
+    // Derived locally, including for remote descriptors received over JSON.
+    public bool RequestsCredential => TypeName.Contains("PSCredential", StringComparison.OrdinalIgnoreCase);
+    public bool RequestsSecureString => TypeName.Contains("SecureString", StringComparison.OrdinalIgnoreCase);
+    public bool IsSensitive => RequestsCredential || RequestsSecureString ||
+        Kind is not (CommandParameterKind.Boolean or CommandParameterKind.Switch) &&
+        (HasSensitiveName(Name) || Aliases.Any(HasSensitiveName));
+
+    public string? DefaultHint { get; init; }
+    internal (decimal Min, decimal Max)? Range { get; init; }
+
+    internal static bool HasSensitiveName(string name)
+    {
+        var key = name.Replace("_", "").Replace("-", "").Replace(" ", "");
+        return key.Equals("Pwd", StringComparison.OrdinalIgnoreCase) ||
+            SensitiveNames.Any(part => key.Contains(part, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static readonly string[] SensitiveNames =
+        ["Password", "Passphrase", "Passwd", "Secret", "Token", "Credential", "Authorization",
+         "ApiKey", "AccessKey", "PrivateKey", "ConnectionString", "Cookie"];
+}
 
 public sealed record CommandParameterSetDescription(
     string Name, bool IsDefault, IReadOnlyList<CommandParameterDescription> Parameters)
@@ -17,12 +39,21 @@ public sealed record CommandParameterSetDescription(
 }
 
 public sealed record CommandFormDescription(
-    string Name, string InvocationName, IReadOnlyList<CommandParameterSetDescription> ParameterSets);
+    string Name, string InvocationName, IReadOnlyList<CommandParameterSetDescription> ParameterSets)
+{
+    public bool IsSavedScript { get; internal init; }
+}
 
 public sealed class CommandParameterValue
 {
+    public CommandParameterValue() { }
+    internal CommandParameterValue(bool sensitive) => this.sensitive = sensitive;
+    private readonly bool sensitive;
+    private string text = "";
     public bool Included { get; set; }
-    public string Text { get; set; } = "";
+    // Even programmatic callers cannot leave a literal in the per-session form cache.
+    public string Text { get => text; set => text = sensitive ? "" : value; }
+    public int PromptCount { get; set; } = 1;
     public bool IsExpression { get; set; }
     public bool Boolean { get; set; } = true;
 }
@@ -36,6 +67,7 @@ public sealed record CommandFormResult(string Script, IReadOnlyList<string> Miss
 public sealed class CommandForm
 {
     private readonly Dictionary<string, CommandParameterValue> values = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> sensitive;
     public CommandFormDescription Description { get; }
     public CommandParameterSetDescription SelectedSet { get; private set; }
 
@@ -44,6 +76,8 @@ public sealed class CommandForm
         if (description.ParameterSets.Count == 0)
             throw new ArgumentException("A command form must have at least one parameter set.", nameof(description));
         Description = description;
+        sensitive = description.ParameterSets.SelectMany(s => s.Parameters).Where(p => p.IsSensitive)
+            .Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         SelectedSet = description.ParameterSets.FirstOrDefault(set => set.IsDefault) ?? description.ParameterSets[0];
     }
 
@@ -52,7 +86,7 @@ public sealed class CommandForm
 
     public CommandParameterValue Value(string name)
     {
-        if (!values.TryGetValue(name, out var value)) values.Add(name, value = new());
+        if (!values.TryGetValue(name, out var value)) values.Add(name, value = new(sensitive.Contains(name)));
         return value;
     }
 
@@ -60,7 +94,7 @@ public sealed class CommandForm
     {
         var parts = new List<string>
         {
-            "& " + Quote(Description.InvocationName)
+            (Description.IsSavedScript ? ". " : "& ") + Quote(Description.InvocationName)
         };
         var missing = new List<string>();
         var invalid = new List<string>();
@@ -68,11 +102,29 @@ public sealed class CommandForm
         foreach (var parameter in SelectedSet.Parameters)
         {
             var value = Value(parameter.Name);
+            if (sensitive.Contains(parameter.Name))
+            {
+                if (parameter.IsMandatory && !value.Included) missing.Add(parameter.Name);
+                if (value.Included)
+                {
+                    var count = parameter.IsArray ? value.PromptCount : 1;
+                    if (count is < 1 or > 64) { invalidChoices.Add(parameter.Name); continue; }
+                    var prompts = Enumerable.Range(1, count).Select(i => Prompt(parameter, i));
+                    var argumentText = parameter.IsArray ? "@(" + string.Join(", ", prompts) + ")" : prompts.Single();
+                    parts.Add("-" + parameter.Name + " " + argumentText);
+                }
+                continue;
+            }
             if (parameter.IsMandatory && (!value.Included ||
                 (parameter.IsArray || parameter.Kind is not (CommandParameterKind.Switch or CommandParameterKind.Boolean)) &&
                 value.Text.Length == 0 && !parameter.AllowsEmptyString))
                 missing.Add(parameter.Name);
             if (!value.Included) continue;
+            if (Description.IsSavedScript && (value.IsExpression || !ScriptParameterForm.IsValidLiteral(parameter, value)))
+            {
+                invalidChoices.Add(parameter.Name);
+                continue;
+            }
             if (!value.IsExpression && parameter.Choices.Count > 0)
             {
                 var entries = parameter.IsArray ? value.Text.Replace("\r\n", "\n").Split('\n') : [value.Text];
@@ -105,6 +157,14 @@ public sealed class CommandForm
     }
 
     private static string Quote(string text) => "'" + CodeGeneration.EscapeSingleQuotedStringContent(text) + "'";
+
+    private static string Prompt(CommandParameterDescription parameter, int index)
+    {
+        var label = Quote(parameter.Name + (parameter.IsArray ? $" [{index}]" : ""));
+        return parameter.RequestsCredential
+            ? $"($Host.UI.PromptForCredential('PowerShell credential', {label}, '', ''))"
+            : $"(Microsoft.PowerShell.Utility\\Read-Host -Prompt {label} {(parameter.RequestsSecureString ? "-AsSecureString" : "-MaskInput")} -ErrorAction Stop)";
+    }
 
     internal static CommandFormDescription Describe(CommandInfo command)
     {
